@@ -7,12 +7,14 @@ import {
   isNull,
   lt,
   ne,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
 import {
   blocksTable,
   connectionsTable,
+  conversationMembersTable,
   db,
   messagesTable,
   type Message,
@@ -28,6 +30,84 @@ export type ChatAccess = {
   userLowId: string;
   clearedAt: Date | null;
 };
+
+type ChatExecutor = Pick<typeof db, "select" | "insert" | "update">;
+
+export async function markConnectionRead(
+  userId: string,
+  connectionId: string,
+  lastReadAt = new Date(),
+  executor: ChatExecutor = db,
+): Promise<void> {
+  await executor
+    .insert(conversationMembersTable)
+    .values({ userId, connectionId, lastReadAt })
+    .onConflictDoUpdate({
+      target: [
+        conversationMembersTable.connectionId,
+        conversationMembersTable.userId,
+      ],
+      set: { lastReadAt },
+    });
+}
+
+export async function countUnreadMessagesForUser(
+  userId: string,
+  executor: ChatExecutor = db,
+): Promise<number> {
+  const clearedAt = sql`case
+    when ${connectionsTable.userLowId} = ${userId}
+    then ${connectionsTable.clearedAtUserLow}
+    else ${connectionsTable.clearedAtUserHigh}
+  end`;
+  const [row] = await executor
+    .select({ value: sql<number>`count(*)::int` })
+    .from(messagesTable)
+    .innerJoin(
+      connectionsTable,
+      eq(connectionsTable.id, messagesTable.connectionId),
+    )
+    .leftJoin(
+      conversationMembersTable,
+      and(
+        eq(conversationMembersTable.connectionId, connectionsTable.id),
+        eq(conversationMembersTable.userId, userId),
+      ),
+    )
+    .where(
+      and(
+        or(
+          eq(connectionsTable.userLowId, userId),
+          eq(connectionsTable.userHighId, userId),
+        ),
+        inArray(connectionsTable.status, ["matched", "chat_enabled"]),
+        isNull(connectionsTable.closedAt),
+        ne(messagesTable.senderUserId, userId),
+        isNull(messagesTable.readAt),
+        sql`not (${messagesTable.deletedForUserIds} @> ${JSON.stringify([userId])}::jsonb)`,
+        sql`(${clearedAt} is null or ${messagesTable.createdAt} > ${clearedAt})`,
+        sql`(${conversationMembersTable.lastReadAt} is null or ${messagesTable.createdAt} > ${conversationMembersTable.lastReadAt})`,
+        notExists(
+          executor
+            .select({ one: sql`1` })
+            .from(blocksTable)
+            .where(
+              or(
+                and(
+                  eq(blocksTable.blockerUserId, connectionsTable.userLowId),
+                  eq(blocksTable.blockedUserId, connectionsTable.userHighId),
+                ),
+                and(
+                  eq(blocksTable.blockerUserId, connectionsTable.userHighId),
+                  eq(blocksTable.blockedUserId, connectionsTable.userLowId),
+                ),
+              ),
+            ),
+        ),
+      ),
+    );
+  return Number(row?.value ?? 0);
+}
 
 export async function findChatAccess(
   userId: string,
@@ -150,9 +230,9 @@ export async function hideConnectionMessageForUser(
     .update(messagesTable)
     .set({
       deletedForUserIds: sql<string[]>`case
-        when ${messagesTable.deletedForUserIds} @> jsonb_build_array(${userId})
+        when ${messagesTable.deletedForUserIds} @> jsonb_build_array(${userId}::text)
         then ${messagesTable.deletedForUserIds}
-        else ${messagesTable.deletedForUserIds} || jsonb_build_array(${userId})
+        else ${messagesTable.deletedForUserIds} || jsonb_build_array(${userId}::text)
       end`,
     })
     .where(
@@ -216,11 +296,13 @@ export async function clearConnectionMessagesForEveryone(
 export async function markIncomingMessagesRead(
   userId: string,
   messageIds: string[],
+  readAt = new Date(),
+  executor: ChatExecutor = db,
 ): Promise<void> {
   if (messageIds.length === 0) return;
-  await db
+  await executor
     .update(messagesTable)
-    .set({ readAt: new Date() })
+    .set({ readAt })
     .where(
       and(
         inArray(messagesTable.id, messageIds),

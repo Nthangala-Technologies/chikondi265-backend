@@ -5,10 +5,16 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DiscoveryPageReason } from './discoveryPageReason';
 import type { PublicProfile } from './publicProfile';
 
+/**
+ * Eligible opposite-gender profiles, or an empty page when the viewer must set a discovery gender.
+ */
 export interface DiscoveryPage {
   items: PublicProfile[];
   /** @nullable */
   nextCursor: string | null;
+  /** Present when the viewer gender is null or unspecified. */
+  reason?: DiscoveryPageReason;
 }

@@ -11,12 +11,20 @@ import {
   getMatchingViewer,
   recordSwipe as persistSwipe,
 } from "./repository";
-import { isEligibleViewer } from "./policy";
+import {
+  discoveryGenderBlockReason,
+  isEligibleViewer,
+} from "./policy";
+import {
+  getUserActivityReads,
+  isActivityNew,
+} from "../unread/service";
 
 export async function getDiscovery(
   userId: string,
   limit: number,
   after?: string,
+  includeSwiped = false,
 ) {
   const viewer = await getMatchingViewer(db, userId);
   if (!isEligibleViewer(viewer)) {
@@ -27,7 +35,16 @@ export async function getDiscovery(
     );
   }
 
-  const page = await findDiscoveryPage(viewer, limit, after);
+  const reason = discoveryGenderBlockReason(viewer.profile.gender);
+  if (reason) {
+    return {
+      items: [],
+      nextCursor: null,
+      reason,
+    };
+  }
+
+  const page = await findDiscoveryPage(viewer, limit, after, includeSwiped);
   return {
     ...page,
     items: page.items.filter((profile) => profile.userId !== viewer.userId),
@@ -59,11 +76,27 @@ export async function recordUserSwipe(
 }
 
 export async function getUserConnections(userId: string) {
-  return findConnectionsForUser(userId);
+  const [connections, reads] = await Promise.all([
+    findConnectionsForUser(userId),
+    getUserActivityReads(userId),
+  ]);
+  return connections.map((connection) => ({
+    ...connection,
+    isNew:
+      connection.status !== "closed" &&
+      isActivityNew(connection.matchedAt, reads.lastSeenMatchesAt),
+  }));
 }
 
 export async function getIncomingLikes(userId: string) {
-  return findIncomingLikes(userId);
+  const [likes, reads] = await Promise.all([
+    findIncomingLikes(userId),
+    getUserActivityReads(userId),
+  ]);
+  return likes.map((like) => ({
+    ...like,
+    isNew: isActivityNew(like.createdAt, reads.lastSeenLikesAt),
+  }));
 }
 
 export async function getUserNotifications(userId: string) {
@@ -71,7 +104,10 @@ export async function getUserNotifications(userId: string) {
 }
 
 export async function getUserConnection(userId: string, connectionId: string) {
-  const connection = await findConnectionForUser(userId, connectionId);
+  const [connection, reads] = await Promise.all([
+    findConnectionForUser(userId, connectionId),
+    getUserActivityReads(userId),
+  ]);
   if (!connection) {
     throw new ApiError(
       404,
@@ -79,5 +115,10 @@ export async function getUserConnection(userId: string, connectionId: string) {
       "Connection not found or not accessible.",
     );
   }
-  return connection;
+  return {
+    ...connection,
+    isNew:
+      connection.status !== "closed" &&
+      isActivityNew(connection.matchedAt, reads.lastSeenMatchesAt),
+  };
 }

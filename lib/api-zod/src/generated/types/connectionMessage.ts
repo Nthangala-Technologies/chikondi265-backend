@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ChatMedia } from './chatMedia';
 
 export interface ConnectionMessage {
   id: string;
@@ -12,6 +13,7 @@ export interface ConnectionMessage {
   senderUserId: string;
   clientMessageId: string;
   body: string;
+  media?: ChatMedia;
   createdAt: string;
   /** @nullable */
   readAt: string | null;

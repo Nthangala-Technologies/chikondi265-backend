@@ -27,6 +27,9 @@ export const profilesTable = pgTable(
     username: text("username"),
     displayName: varchar("display_name", { length: 50 }).notNull(),
     birthDate: date("birth_date", { mode: "string" }).notNull(),
+    gender: text("gender"),
+    lastSeenLikesAt: timestamp("last_seen_likes_at", { withTimezone: true }),
+    lastSeenMatchesAt: timestamp("last_seen_matches_at", { withTimezone: true }),
     city: varchar("city", { length: 80 }).notNull(),
     countryCode: char("country_code", { length: 2 }).notNull().default("MW"),
     bio: varchar("bio", { length: 500 }).notNull().default(""),
@@ -60,6 +63,10 @@ export const profilesTable = pgTable(
     check(
       "profiles_verification_status_check",
       sql`${table.verificationStatus} in ('unverified', 'pending', 'verified', 'rejected')`,
+    ),
+    check(
+      "profiles_gender_check",
+      sql`${table.gender} is null or ${table.gender} in ('male', 'female', 'unspecified')`,
     ),
   ],
 );
@@ -135,6 +142,8 @@ export const userPreferencesTable = pgTable(
 
 export const insertProfileSchema = createInsertSchema(profilesTable).omit({
   createdAt: true,
+  lastSeenLikesAt: true,
+  lastSeenMatchesAt: true,
   updatedAt: true,
 });
 export const insertProfilePhotoSchema = createInsertSchema(

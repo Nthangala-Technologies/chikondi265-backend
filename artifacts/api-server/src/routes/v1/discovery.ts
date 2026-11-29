@@ -12,7 +12,22 @@ const router = Router();
 router.use(requireUser);
 
 router.get("/discovery", async (req, res, next): Promise<void> => {
-  const parsed = GetDiscoveryQueryParams.safeParse(req.query);
+  const rawIncludeSwiped = req.query.includeSwiped;
+  if (
+    rawIncludeSwiped !== undefined &&
+    rawIncludeSwiped !== "true" &&
+    rawIncludeSwiped !== "false"
+  ) {
+    next(new ApiError(400, "BAD_REQUEST", "Discovery pagination is invalid."));
+    return;
+  }
+
+  const parsed = GetDiscoveryQueryParams.safeParse({
+    ...req.query,
+    ...(rawIncludeSwiped === undefined
+      ? {}
+      : { includeSwiped: rawIncludeSwiped === "true" }),
+  });
   if (!parsed.success) {
     next(new ApiError(400, "BAD_REQUEST", "Discovery pagination is invalid."));
     return;
@@ -23,6 +38,7 @@ router.get("/discovery", async (req, res, next): Promise<void> => {
       res.locals.userId as string,
       parsed.data.limit,
       parsed.data.after,
+      parsed.data.includeSwiped,
     );
     res.json(GetDiscoveryResponse.parse(result));
   } catch (error) {

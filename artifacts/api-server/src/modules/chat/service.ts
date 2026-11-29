@@ -7,13 +7,15 @@ import {
   findChatAccess,
   hideConnectionMessageForUser,
   listConnectionMessages,
+  markConnectionRead,
   markIncomingMessagesRead,
-  saveConnectionMessage,
   type MessageCursor,
+  saveConnectionMessage,
   updateConnectionMessage,
 } from "./repository";
 import { publishUserDataUpdates } from "../realtime/service";
 import { findActiveSubscription } from "../subscriptions/repository";
+import { getMediaByMessageIds, type publicChatMedia } from "../chat-media/repository";
 import {
   publishConnectionEvent,
   publishConnectionMessage,
@@ -30,12 +32,14 @@ export type SerializedConnectionMessage = {
   senderUserId: string;
   clientMessageId: string;
   body: string;
+  media?: ReturnType<typeof publicChatMedia>;
   createdAt: string;
   readAt: string | null;
 };
 
-function serializeMessage(
+export function serializeMessage(
   message: Awaited<ReturnType<typeof listConnectionMessages>>[number],
+  media?: ReturnType<typeof publicChatMedia>,
 ): SerializedConnectionMessage {
   return {
     id: message.id,
@@ -43,6 +47,7 @@ function serializeMessage(
     senderUserId: message.senderUserId,
     clientMessageId: message.clientMessageId,
     body: message.body,
+    ...(media ? { media } : {}),
     createdAt: message.createdAt.toISOString(),
     readAt: message.readAt?.toISOString() ?? null,
   };
@@ -132,11 +137,15 @@ export async function getConnectionMessagePage(
     cursor,
   );
   const page = rows.slice(0, pageSize);
+  const mediaByMessage = await getMediaByMessageIds(page.map((message) => message.id));
   const unreadIds = page
     .filter((message) => message.senderUserId !== userId && !message.readAt)
     .map((message) => message.id);
-  const readAt = unreadIds.length > 0 ? new Date() : null;
-  await markIncomingMessagesRead(userId, unreadIds);
+  const readAt = new Date();
+  await Promise.all([
+    markIncomingMessagesRead(userId, unreadIds, readAt),
+    markConnectionRead(userId, connectionId, readAt),
+  ]);
   return {
     items: page.map((message) =>
       serializeMessage({
@@ -146,7 +155,7 @@ export async function getConnectionMessagePage(
           (message.senderUserId !== userId && unreadIds.includes(message.id)
             ? readAt
             : null),
-      }),
+      }, mediaByMessage.get(message.id)),
     ),
     nextCursor:
       rows.length > pageSize && page.length > 0
@@ -180,8 +189,9 @@ export async function createConnectionMessage(input: {
     await publishUserDataUpdates(access.participants);
   }
 
+  const media = saved.created ? undefined : (await getMediaByMessageIds([saved.message.id])).get(saved.message.id);
   return {
-    message: serializeMessage(saved.message),
+    message: serializeMessage(saved.message, media),
     created: saved.created,
   };
 }
@@ -200,6 +210,9 @@ export async function editConnectionMessage(input: {
     throw new ApiError(403, "FORBIDDEN", "Only the sender can edit this message.");
   }
   assertMessageActionWindow(message.createdAt, "edit");
+  if ((await getMediaByMessageIds([message.id])).has(message.id)) {
+    throw new ApiError(409, "CONFLICT", "Attachments can be deleted but cannot be edited.");
+  }
 
   const updated = await updateConnectionMessage({
     messageId: message.id,

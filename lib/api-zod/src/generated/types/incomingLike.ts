@@ -11,5 +11,6 @@ import type { PublicProfile } from './publicProfile';
 export interface IncomingLike {
   action: IncomingLikeAction;
   createdAt: string;
+  isNew: boolean;
   profile: PublicProfile;
 }

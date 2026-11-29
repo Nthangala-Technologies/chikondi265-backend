@@ -9,6 +9,7 @@ export interface MatchingViewer {
     city: string;
     countryCode: string;
     bio: string;
+    gender: string | null;
     interests: string[];
     intention: string;
     visibilityStatus: string;
@@ -22,20 +23,28 @@ export interface MatchingViewer {
   };
 }
 
-const legacyProfileIntentions: Record<string, string> = {
-  LONG: "long-term",
-  "LONG-TERM": "long-term",
-  SHORT: "short-term",
-  "SHORT-TERM": "short-term",
-  CASUAL: "casual",
-  FRIENDSHIP: "friendship",
-  MARRIAGE: "marriage",
-  UNSURE: "unsure",
-};
+export type DiscoveryGender = "male" | "female";
 
-export function normalizeProfileIntention(value: string): string {
-  const trimmed = value.trim();
-  return legacyProfileIntentions[trimmed.toUpperCase()] ?? trimmed;
+export function oppositeDiscoveryGender(
+  gender: string | null,
+): DiscoveryGender | null {
+  if (gender === "male") return "female";
+  if (gender === "female") return "male";
+  return null;
+}
+
+export function discoveryGenderBlockReason(
+  gender: string | null,
+): "GENDER_NOT_SET" | null {
+  return oppositeDiscoveryGender(gender) ? null : "GENDER_NOT_SET";
+}
+
+export function isCompatibleDiscoveryGender(
+  viewerGender: string | null,
+  candidateGender: string | null,
+): boolean {
+  const expectedGender = oppositeDiscoveryGender(viewerGender);
+  return expectedGender !== null && candidateGender === expectedGender;
 }
 
 export function isEligibleViewer(

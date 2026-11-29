@@ -13,7 +13,7 @@ import type {
 import {
   avatarIdFromObjectKey,
   avatarObjectKey,
-  defaultAvatarForUser,
+  defaultAvatarForGender,
   profilePhotoUrlFromObjectKey,
   type GeneratedProfileAvatarId,
 } from "./avatars";
@@ -25,16 +25,19 @@ export async function getOwnProfile(userId: string) {
     .where(eq(profilesTable.userId, userId))
     .limit(1);
 
-  return profile
-    ? {
-        ...profile,
-        photoId: await getOwnProfilePhotoId(userId),
-        photoUrl: await getOwnProfilePhotoUrl(userId),
-      }
-    : null;
+  if (!profile) return null;
+  const objectKey = await getOwnProfilePhotoObjectKey(userId);
+  return {
+    ...profile,
+    hasPhoto: Boolean(objectKey),
+    photoId:
+      avatarIdFromObjectKey(objectKey) ??
+      defaultAvatarForGender(profile.gender),
+    photoUrl: profilePhotoUrlFromObjectKey(objectKey),
+  };
 }
 
-export async function getOwnProfilePhotoId(userId: string) {
+async function getOwnProfilePhotoObjectKey(userId: string) {
   const [photo] = await db
     .select({ objectKey: profilePhotosTable.objectKey })
     .from(profilePhotosTable)
@@ -46,28 +49,7 @@ export async function getOwnProfilePhotoId(userId: string) {
       ),
     )
     .limit(1);
-
-  return avatarIdFromObjectKey(photo?.objectKey) ?? defaultAvatarForUser(userId);
-}
-
-export async function getOwnProfilePhotoObjectKey(userId: string) {
-  const [photo] = await db
-    .select({ objectKey: profilePhotosTable.objectKey })
-    .from(profilePhotosTable)
-    .where(
-      and(
-        eq(profilePhotosTable.userId, userId),
-        eq(profilePhotosTable.position, 0),
-      ),
-    )
-    .limit(1);
   return photo?.objectKey ?? null;
-}
-
-export async function getOwnProfilePhotoUrl(userId: string) {
-  return profilePhotoUrlFromObjectKey(
-    await getOwnProfilePhotoObjectKey(userId),
-  );
 }
 
 export async function saveOwnProfilePhotoId(
@@ -96,7 +78,8 @@ export async function saveOwnProfilePhotoObjectKey(
   userId: string,
   objectKey: string,
 ) {
-  await db
+  await db.transaction(async (tx) => {
+    await tx
     .insert(profilePhotosTable)
     .values({
       userId,
@@ -112,6 +95,10 @@ export async function saveOwnProfilePhotoObjectKey(
         createdAt: new Date(),
       },
     });
+    await tx.update(profilesTable)
+      .set({ updatedAt: new Date() })
+      .where(eq(profilesTable.userId, userId));
+  });
 }
 
 export async function getOwnAccountEmail(userId: string) {
@@ -131,6 +118,7 @@ export async function saveOwnProfile(userId: string, input: ProfileInput) {
       : { username: input.username.trim().toLowerCase() }),
     displayName: input.displayName.trim(),
     birthDate: input.birthDate,
+    ...(input.gender === undefined ? {} : { gender: input.gender }),
     city: input.city.trim(),
     countryCode: input.countryCode?.trim() ?? "MW",
     bio: input.bio?.trim() ?? "",
@@ -151,10 +139,14 @@ export async function saveOwnProfile(userId: string, input: ProfileInput) {
     await saveOwnProfilePhotoId(userId, input.photoId);
   }
 
+  const objectKey = await getOwnProfilePhotoObjectKey(userId);
   return {
     ...profile,
-    photoId: await getOwnProfilePhotoId(userId),
-    photoUrl: await getOwnProfilePhotoUrl(userId),
+    hasPhoto: Boolean(objectKey),
+    photoId:
+      avatarIdFromObjectKey(objectKey) ??
+      defaultAvatarForGender(profile.gender),
+    photoUrl: profilePhotoUrlFromObjectKey(objectKey),
   };
 }
 

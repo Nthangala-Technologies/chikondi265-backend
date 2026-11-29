@@ -1,6 +1,9 @@
 import { Router } from "express";
 import {
   ChangeCurrentPasswordBody,
+  MarkCurrentUserUnreadCategorySeenBody,
+  MarkCurrentUserUnreadCategorySeenResponse,
+  GetCurrentUserUnreadCountsResponse,
   SaveCurrentUserProfileBody,
   UploadCurrentUserPhotoBody,
 } from "@workspace/api-zod";
@@ -18,6 +21,10 @@ import {
 } from "../../modules/profiles/service";
 import { getCurrentUserPaymentHistory } from "../../modules/payments/service";
 import { logger } from "../../lib/logger";
+import {
+  getUserUnreadCounts,
+  markUserActivitySeen,
+} from "../../modules/unread/service";
 
 const router = Router();
 
@@ -166,6 +173,33 @@ router.get("/me/payment-history", async (_req, res, next) => {
     res.json(
       await getCurrentUserPaymentHistory(res.locals.userId as string),
     );
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/me/unread", async (_req, res, next) => {
+  try {
+    const counts = await getUserUnreadCounts(res.locals.userId as string);
+    res.json(GetCurrentUserUnreadCountsResponse.parse(counts));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/me/unread/seen", async (req, res, next) => {
+  const parsed = MarkCurrentUserUnreadCategorySeenBody.safeParse(req.body);
+  if (!parsed.success) {
+    next(new ApiError(400, "BAD_REQUEST", "Unread category is invalid."));
+    return;
+  }
+
+  try {
+    await markUserActivitySeen(
+      res.locals.userId as string,
+      parsed.data.category,
+    );
+    res.json(MarkCurrentUserUnreadCategorySeenResponse.parse({ changed: true }));
   } catch (error) {
     next(error);
   }

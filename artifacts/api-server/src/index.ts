@@ -4,9 +4,11 @@ import app from "./app";
 import { runtimeConfig } from "./lib/config";
 import { logger } from "./lib/logger";
 import { attachChatWebSocket } from "./modules/chat/realtime";
+import { startChatMediaExpirationScheduler } from "./modules/chat-media/expiration-scheduler";
 
 const server = createServer(app);
 attachChatWebSocket(server);
+const chatMediaExpirationTask = startChatMediaExpirationScheduler();
 server.listen(runtimeConfig.port, "0.0.0.0", () => {
   logger.info({ port: runtimeConfig.port }, "Server listening");
 });
@@ -22,6 +24,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (isShuttingDown) return;
   isShuttingDown = true;
   logger.info({ signal }, "Shutting down API server");
+  chatMediaExpirationTask.stop();
 
   const forceExit = setTimeout(() => {
     logger.error("Graceful shutdown timed out");

@@ -10,6 +10,8 @@ import {
 import { ApiError } from "../../middleware/error-handler";
 import { assertValidRegistrationPassword } from "./registration-validation";
 import { isAtLeast18 } from "../profiles/age-policy";
+import { defaultAvatarForGender } from "../profiles/avatars";
+import { getOwnProfile } from "../profiles/repository";
 import {
   createSessionToken,
   hashPassword,
@@ -89,6 +91,7 @@ function normalizeProfile(profile: RegisterProfileInput) {
   return {
     displayName: `${firstName} ${lastName}`,
     birthDate: profile.birthDate,
+    gender: profile.gender ?? null,
     city: profile.city.trim(),
     countryCode: profile.countryCode?.trim() ?? "MW",
     bio: profile.bio?.trim() ?? "",
@@ -250,7 +253,12 @@ export async function registerAccount(input: RegisterAccountInput) {
         expiresAt,
         userId: user.id,
         email: user.email,
-        profile: savedProfile,
+        profile: {
+          ...savedProfile,
+          hasPhoto: false,
+          photoId: defaultAvatarForGender(savedProfile.gender),
+          photoUrl: null,
+        },
       };
     });
 
@@ -317,11 +325,7 @@ export async function loginAccount(input: LoginAccountInput) {
     throw new ApiError(403, "FORBIDDEN", "This account is not available.");
   }
 
-  const [profile] = await db
-    .select()
-    .from(profilesTable)
-    .where(eq(profilesTable.userId, account.id))
-    .limit(1);
+  const profile = await getOwnProfile(account.id);
   const session = await saveSession(account.id);
 
   return {

@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import authRouter from "./auth";
+import appVersionRouter from "./app-version";
 import connectionsRouter from "./connections";
 import discoveryRouter from "./discovery";
 import likesRouter from "./likes";
@@ -11,13 +12,16 @@ import preferencesRouter from "./preferences";
 import realtimeRouter from "./realtime";
 import searchRouter from "./search";
 import safetyRouter from "./safety";
-import subscriptionsRouter from "./subscriptions";
 import swipesRouter from "./swipes";
+import subscriptionsRouter from "./subscriptions";
+import chatMediaRouter from "./chat-media";
 
 const router: IRouter = Router();
 
 router.use(authRouter);
+router.use(appVersionRouter);
 router.use(subscriptionsRouter);
+router.use(chatMediaRouter);
 router.use(meRouter);
 router.use(preferencesRouter);
 router.use(discoveryRouter);

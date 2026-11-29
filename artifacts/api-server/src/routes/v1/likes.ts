@@ -15,6 +15,7 @@ router.get("/likes", async (_req, res, next) => {
         items: items.map((item) => ({
           action: item.action,
           createdAt: item.createdAt.toISOString(),
+          isNew: item.isNew,
           profile: item.profile,
         })),
       }),

@@ -1,4 +1,6 @@
-const rawPort = process.env.PORT ?? "8080";
+const rawPort =
+  process.env.PORT ??
+  (process.env.NODE_ENV === "development" ? "3000" : "8080");
 const port = Number(rawPort);
 
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -36,6 +38,70 @@ const corsOrigins = [
 
     return parsed.origin;
   });
+
+const semanticVersionPattern = /^\d+\.\d+\.\d+$/;
+
+function configuredVersion(name: string, fallback: string): string {
+  const value = process.env[name]?.trim() || fallback;
+  if (!semanticVersionPattern.test(value)) {
+    throw new Error(`${name} must use the numeric major.minor.patch format.`);
+  }
+  return value;
+}
+
+const latestAppVersion = configuredVersion("APP_LATEST_VERSION", "1.0.0");
+const minimumSupportedAppVersion = configuredVersion(
+  "APP_MIN_SUPPORTED_VERSION",
+  "1.0.0",
+);
+const versionParts = (version: string) => version.split(".").map(Number);
+const [latestMajor, latestMinor, latestPatch] = versionParts(latestAppVersion);
+const [minimumMajor, minimumMinor, minimumPatch] = versionParts(
+  minimumSupportedAppVersion,
+);
+const minimumExceedsLatest =
+  minimumMajor > latestMajor ||
+  (minimumMajor === latestMajor && minimumMinor > latestMinor) ||
+  (minimumMajor === latestMajor &&
+    minimumMinor === latestMinor &&
+    minimumPatch > latestPatch);
+if (minimumExceedsLatest) {
+  throw new Error("APP_MIN_SUPPORTED_VERSION cannot exceed APP_LATEST_VERSION.");
+}
+const appDownloadUrl = process.env.APP_DOWNLOAD_URL?.trim() ?? "";
+const forceAppUpdate = process.env.APP_FORCE_UPDATE?.trim().toLowerCase();
+
+if (forceAppUpdate && forceAppUpdate !== "true" && forceAppUpdate !== "false") {
+  throw new Error("APP_FORCE_UPDATE must be true or false.");
+}
+
+if (appDownloadUrl) {
+  let parsedDownloadUrl: URL;
+  try {
+    parsedDownloadUrl = new URL(appDownloadUrl);
+  } catch {
+    throw new Error("APP_DOWNLOAD_URL must be a valid HTTPS URL.");
+  }
+  if (parsedDownloadUrl.protocol !== "https:") {
+    throw new Error("APP_DOWNLOAD_URL must be a valid HTTPS URL.");
+  }
+}
+
+if (
+  (forceAppUpdate === "true" || minimumSupportedAppVersion !== "1.0.0") &&
+  !appDownloadUrl
+) {
+  throw new Error(
+    "APP_DOWNLOAD_URL is required when forcing an update or raising the minimum version.",
+  );
+}
+
+export const appVersionConfig = Object.freeze({
+  latestVersion: latestAppVersion,
+  minSupportedVersion: minimumSupportedAppVersion,
+  downloadUrl: appDownloadUrl,
+  forceUpdate: forceAppUpdate === "true",
+});
 
 export const runtimeConfig = Object.freeze({
   port,

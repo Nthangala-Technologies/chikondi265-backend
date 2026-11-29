@@ -13,4 +13,8 @@ export type GetDiscoveryParams = {
  */
 limit?: number;
 after?: string;
+/**
+ * Include previously swiped profiles for a fresh deck cycle while retaining all other eligibility filters.
+ */
+includeSwiped?: boolean;
 };

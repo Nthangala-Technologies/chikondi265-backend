@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ProfileGender } from './profileGender';
 import type { ProfileIntention } from './profileIntention';
 import type { ProfilePhotoId } from './profilePhotoId';
 
@@ -14,6 +15,8 @@ export interface Profile {
   username: string | null;
   displayName: string;
   birthDate: string;
+  /** @nullable */
+  gender: ProfileGender;
   city: string;
   countryCode: string;
   bio: string;
@@ -21,6 +24,7 @@ export interface Profile {
   intention: ProfileIntention;
   visibilityStatus: string;
   verificationStatus: string;
+  hasPhoto: boolean;
   photoId: ProfilePhotoId;
   /** @nullable */
   photoUrl?: string | null;

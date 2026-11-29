@@ -18,6 +18,12 @@ export function defaultAvatarForUser(userId: string): GeneratedProfileAvatarId {
   return generatedProfileAvatarIds[hash % generatedProfileAvatarIds.length];
 }
 
+export function defaultAvatarForGender(
+  gender: string | null | undefined,
+): GeneratedProfileAvatarId {
+  return gender === "male" ? "man-01" : "woman-01";
+}
+
 export function avatarIdFromObjectKey(
   objectKey: string | null | undefined,
 ): GeneratedProfileAvatarId | null {

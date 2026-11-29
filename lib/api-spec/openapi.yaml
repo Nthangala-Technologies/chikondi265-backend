@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: app
+    description: Public app release information
   - name: auth
     description: Email and password authentication
   - name: profiles
@@ -30,6 +32,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /v1/app/version:
+    get:
+      operationId: fetchAppVersion
+      tags: [app]
+      summary: Get the latest app version and update policy
+      responses:
+        "200":
+          description: Current release and minimum supported version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionResponse"
   /v1/auth/register:
     post:
       operationId: registerAccount
@@ -159,6 +173,58 @@ paths:
                 $ref: "#/components/schemas/ApiErrorEnvelope"
         "403":
           description: Account is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/me/unread:
+    get:
+      operationId: getCurrentUserUnreadCounts
+      tags: [profiles]
+      summary: Get unread-like, match, and message counts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current unread counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnreadCountsResponse"
+        "401":
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/me/unread/seen:
+    post:
+      operationId: markCurrentUserUnreadCategorySeen
+      tags: [profiles]
+      summary: Mark the likes or matches section as seen
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkUnreadSeenInput"
+      responses:
+        "200":
+          description: Activity category marked as seen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkUnreadSeenResponse"
+        "400":
+          description: Invalid category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "401":
+          description: Missing or invalid authentication
           content:
             application/json:
               schema:
@@ -410,6 +476,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: includeSwiped
+          in: query
+          required: false
+          description: Include previously swiped profiles for a fresh deck cycle while retaining all other eligibility filters.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Eligible profiles and the next-page cursor
@@ -1049,6 +1122,84 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/chat/media:
+    post:
+      operationId: uploadChatMedia
+      tags: [chat]
+      summary: Submit a photo or voice note in a chat
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ChatMediaUploadInput"
+      responses:
+        "201":
+          description: Attachment submitted; starts pending and is not yet readable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionMessage"
+        "400":
+          description: Invalid multipart upload or media duration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "403":
+          description: Chat access is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "413":
+          description: File is too large or the per-user storage quota is exceeded; file-size errors include FILE_TOO_LARGE and maxBytes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "415":
+          description: Video uploads are unsupported; only photos and voice notes can be uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/chat/media/{id}:
+    get:
+      operationId: getChatMedia
+      tags: [chat]
+      summary: Read an approved attachment as a permitted participant
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Approved media bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "410":
+          description: The attachment has expired and its binary has been removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "404":
+          description: The attachment is not available to this account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
   /v1/subscriptions/plans:
     get:
       operationId: getSubscriptionPlans
@@ -1297,6 +1448,22 @@ components:
           type: string
       required:
         - status
+    AppVersionResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        latestVersion:
+          type: string
+          pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        minSupportedVersion:
+          type: string
+          pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        downloadUrl:
+          type: string
+          description: HTTPS update URL, or an empty string until a release is configured.
+        forceUpdate:
+          type: boolean
+      required: [latestVersion, minSupportedVersion, downloadUrl, forceUpdate]
     ProfileInput:
       type: object
       additionalProperties: false
@@ -1530,6 +1697,7 @@ components:
     DiscoveryPage:
       type: object
       additionalProperties: false
+      description: Eligible opposite-gender profiles, or an empty page when the viewer must set a discovery gender.
       properties:
         items:
           type: array
@@ -1538,6 +1706,10 @@ components:
         nextCursor:
           type: ["string", "null"]
           format: uuid
+        reason:
+          type: string
+          enum: [GENDER_NOT_SET]
+          description: Present when the viewer gender is null or unspecified.
       required:
         - items
         - nextCursor
@@ -1654,9 +1826,41 @@ components:
         createdAt:
           type: string
           format: date-time
+        isNew:
+          type: boolean
         profile:
           $ref: "#/components/schemas/PublicProfile"
-      required: [action, createdAt, profile]
+      required: [action, createdAt, isNew, profile]
+    UnreadCountsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        likes:
+          type: integer
+          minimum: 0
+        matches:
+          type: integer
+          minimum: 0
+        messages:
+          type: integer
+          minimum: 0
+      required: [likes, matches, messages]
+    MarkUnreadSeenInput:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+          enum: [likes, matches]
+      required: [category]
+    MarkUnreadSeenResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        changed:
+          type: boolean
+          enum: [true]
+      required: [changed]
     NotificationsResponse:
       type: object
       additionalProperties: false
@@ -1790,6 +1994,8 @@ components:
         matchedAt:
           type: string
           format: date-time
+        isNew:
+          type: boolean
         chatEnabledAt:
           type: ["string", "null"]
           format: date-time
@@ -1812,6 +2018,7 @@ components:
         - id
         - status
         - matchedAt
+        - isNew
         - chatEnabledAt
         - chatAccess
         - chatAccessExpiresAt
@@ -1919,6 +2126,44 @@ components:
           type: boolean
           enum: [true]
       required: [changed]
+    ChatMediaUploadInput:
+      type: object
+      additionalProperties: false
+      properties:
+        connectionId:
+          type: string
+          format: uuid
+        clientMessageId:
+          type: string
+          format: uuid
+        file:
+          type: string
+          format: binary
+      required: [connectionId, clientMessageId, file]
+    ChatMedia:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [audio, image, video]
+        sizeBytes:
+          type: integer
+          minimum: 1
+        mime:
+          type: string
+        durationSeconds:
+          type: ["number", "null"]
+        moderationStatus:
+          type: string
+          enum: [pending, approved, rejected]
+        expiredAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [id, kind, sizeBytes, mime, durationSeconds, moderationStatus, expiredAt]
     ConnectionMessage:
       type: object
       additionalProperties: false
@@ -1937,6 +2182,8 @@ components:
           format: uuid
         body:
           type: string
+        media:
+          $ref: "#/components/schemas/ChatMedia"
         createdAt:
           type: string
           format: date-time
@@ -2075,6 +2322,9 @@ components:
                 type: array
                 items:
                   type: string
+            maxBytes:
+              type: integer
+              minimum: 1
           required:
             - code
             - message

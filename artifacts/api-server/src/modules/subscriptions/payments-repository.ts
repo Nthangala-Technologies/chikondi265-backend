@@ -50,7 +50,6 @@ export async function findSubscriptionPlan(
     .limit(1);
   return record ?? null;
 }
-
 export async function reserveSubscriptionPaymentAttempt(input: {
   userId: string;
   plan: "daily" | "weekly" | "monthly";
@@ -141,6 +140,7 @@ export async function reserveSubscriptionPaymentAttempt(input: {
     return existing;
   });
 }
+
 export async function storeSubscriptionCheckoutUrl(
   attemptId: string,
   checkoutUrl: string,
@@ -344,3 +344,4 @@ export async function completePayChanguSubscriptionPayment(input: {
     return { userId: attempt.userId, succeeded: true };
   });
 }
+

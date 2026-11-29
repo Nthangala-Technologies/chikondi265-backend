@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { RegisterProfileInputGender } from './registerProfileInputGender';
 import type { RegisterProfileInputIntention } from './registerProfileInputIntention';
 
 export interface RegisterProfileInput {
@@ -21,6 +22,8 @@ export interface RegisterProfileInput {
      */
   lastName: string;
   birthDate: string;
+  /** @nullable */
+  gender?: RegisterProfileInputGender;
   /**
      * @minLength 1
      * @maxLength 80

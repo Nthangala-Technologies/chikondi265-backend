@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ProfileInputGender } from './profileInputGender';
 import type { ProfileInputIntention } from './profileInputIntention';
 import type { ProfileInputPhotoId } from './profileInputPhotoId';
 
@@ -21,6 +22,8 @@ export interface ProfileInput {
      */
   displayName: string;
   birthDate: string;
+  /** @nullable */
+  gender?: ProfileInputGender;
   /**
      * @minLength 1
      * @maxLength 80

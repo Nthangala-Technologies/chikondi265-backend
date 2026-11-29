@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GetDiscoveryResponse } from "@workspace/api-zod";
 import {
   canonicalUserPair,
+  discoveryGenderBlockReason,
+  isCompatibleDiscoveryGender,
   isEligibleViewer,
   isPositiveSwipe,
-  normalizeProfileIntention,
+  oppositeDiscoveryGender,
 } from "../src/modules/matching/policy.ts";
 
 const eligibleViewer = {
@@ -18,6 +21,7 @@ const eligibleViewer = {
     city: "Lilongwe",
     countryCode: "MW",
     bio: "",
+    gender: "male",
     interests: [],
     intention: "long-term",
     visibilityStatus: "active",
@@ -52,6 +56,46 @@ test("requires an active, visible adult profile", () => {
   assert.equal(isEligibleViewer({ ...eligibleViewer, age: 17 }), false);
 });
 
+test("matches only the opposite binary gender in discovery", () => {
+  assert.equal(oppositeDiscoveryGender("male"), "female");
+  assert.equal(oppositeDiscoveryGender("female"), "male");
+  assert.equal(isCompatibleDiscoveryGender("male", "female"), true);
+  assert.equal(isCompatibleDiscoveryGender("female", "male"), true);
+  assert.equal(isCompatibleDiscoveryGender("male", "male"), false);
+  assert.equal(isCompatibleDiscoveryGender("female", "female"), false);
+  assert.equal(isCompatibleDiscoveryGender("male", null), false);
+  assert.equal(isCompatibleDiscoveryGender("female", null), false);
+  assert.equal(isCompatibleDiscoveryGender("male", "unspecified"), false);
+  assert.equal(isCompatibleDiscoveryGender("female", "unspecified"), false);
+});
+
+test("blocks discovery for null and unspecified viewer genders", () => {
+  for (const gender of [null, "unspecified"]) {
+    assert.equal(oppositeDiscoveryGender(gender), null);
+    assert.equal(discoveryGenderBlockReason(gender), "GENDER_NOT_SET");
+    assert.equal(isCompatibleDiscoveryGender(gender, "male"), false);
+    assert.equal(isCompatibleDiscoveryGender(gender, "female"), false);
+  }
+
+  assert.equal(discoveryGenderBlockReason("male"), null);
+  assert.equal(discoveryGenderBlockReason("female"), null);
+});
+
+test("accepts the empty discovery response for a missing gender", () => {
+  assert.deepEqual(
+    GetDiscoveryResponse.parse({
+      items: [],
+      nextCursor: null,
+      reason: "GENDER_NOT_SET",
+    }),
+    {
+      items: [],
+      nextCursor: null,
+      reason: "GENDER_NOT_SET",
+    },
+  );
+});
+
 test("treats like and super as positive swipes, but not pass", () => {
   assert.equal(isPositiveSwipe("like"), true);
   assert.equal(isPositiveSwipe("super"), true);
@@ -63,12 +107,4 @@ test("canonicalizes a pair consistently regardless of swipe direction", () => {
   const second = "00000000-0000-0000-0000-000000000002";
   assert.deepEqual(canonicalUserPair(first, second), [first, second]);
   assert.deepEqual(canonicalUserPair(second, first), [first, second]);
-});
-
-test("normalizes legacy profile intentions without masking unknown values", () => {
-  assert.equal(normalizeProfileIntention("LONG"), "long-term");
-  assert.equal(normalizeProfileIntention("SHORT"), "short-term");
-  assert.equal(normalizeProfileIntention("CASUAL"), "casual");
-  assert.equal(normalizeProfileIntention("friendship"), "friendship");
-  assert.equal(normalizeProfileIntention(" unknown "), "unknown");
 });

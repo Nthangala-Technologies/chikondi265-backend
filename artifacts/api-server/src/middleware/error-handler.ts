@@ -11,6 +11,9 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "RATE_LIMITED"
+  | "ATTACHMENT_EXPIRED"
+  | "FILE_TOO_LARGE"
+  | "UNSUPPORTED_MEDIA_TYPE"
   | "PAYMENT_PROVIDER_ERROR"
   | "INTERNAL_ERROR";
 
@@ -20,6 +23,7 @@ export class ApiError extends Error {
     public readonly code: ApiErrorCode,
     message: string,
     public readonly fieldErrors?: Record<string, string[]>,
+    public readonly maxBytes?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -43,6 +47,7 @@ export const errorHandler: ErrorRequestHandler = (
         message: error.message,
         requestId: String(req.id),
         ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
+        ...(error.maxBytes !== undefined ? { maxBytes: error.maxBytes } : {}),
       },
     });
     return;

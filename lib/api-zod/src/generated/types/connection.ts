@@ -14,6 +14,7 @@ export interface Connection {
   id: string;
   status: ConnectionStatus;
   matchedAt: string;
+  isNew: boolean;
   /**
      * Active subscription start, for older clients; not a per-chat payment
      * @nullable

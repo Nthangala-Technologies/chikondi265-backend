@@ -1,5 +1,6 @@
 const apiBaseUrl = (
-  process.env.API_BASE_URL ?? "https://chikondi265-backend-nine.vercel.app"
+  process.env.API_BASE_URL ??
+  "https://chikondi265-chikondi265-dfwtab-894778-102-202-46-218.sslip.io/"
 ).replace(/\/+$/, "");
 const password = process.env.QA_TEST_PASSWORD;
 
@@ -160,7 +161,8 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function profileFor(person) {
   const birthYear = new Date().getUTCFullYear() - person.age;
   return {
-    displayName: `${person.firstName} ${person.surname}`,
+    firstName: person.firstName,
+    lastName: person.surname,
     birthDate: `${birthYear}-01-01`,
     city: person.city,
     countryCode: "MW",
@@ -193,7 +195,7 @@ async function responseBody(response) {
   }
 }
 
-function stopForResponse(response, body) {
+function stopForResponse(response, body, summary, email) {
   const code =
     body && typeof body === "object" && body.error && typeof body.error.code === "string"
       ? body.error.code
@@ -206,6 +208,22 @@ function stopForResponse(response, body) {
     body && typeof body === "object" && body.error && body.error.fieldErrors
       ? JSON.stringify(body.error.fieldErrors)
       : "{}";
+  summary.push({
+    email,
+    registrationStatus: response.status,
+    action: "failed",
+  });
+  const counts = summary.reduce(
+    (total, item) => {
+      total[item.action] += 1;
+      return total;
+    },
+    { created: 0, skipped: 0, failed: 0 },
+  );
+  console.error(`Registration ${email}: HTTP ${response.status}`);
+  console.error(
+    `Created: ${counts.created}; skipped: ${counts.skipped}; failed: ${counts.failed}.`,
+  );
   console.error(
     `Stopped: HTTP ${response.status}; error code ${code}; message ${errorMessage}; field errors ${fieldErrors}.`,
   );
@@ -218,21 +236,17 @@ async function main() {
   for (const person of selectedProfiles) {
     const email = `qa-${person.firstName.toLowerCase()}@chikondi.test`;
     const profile = profileFor(person);
-    const registrationProfile = { ...profile };
-    delete registrationProfile.displayName;
+    const registrationBody = {
+      identifier: email,
+      password,
+      profile,
+    };
     const registerResponse = await request("/api/v1/auth/register", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        identifier: email,
-        password,
-        profile: {
-          ...registrationProfile,
-          firstName: person.firstName,
-          lastName: person.surname,
-        },
-      }),
+      body: JSON.stringify(registrationBody),
     });
+    console.info(`Registration ${email}: HTTP ${registerResponse.status}`);
     let token;
     let action;
 
@@ -244,7 +258,7 @@ async function main() {
       await registerResponse.arrayBuffer();
       summary.push({
         email,
-        displayName: profile.displayName,
+        displayName: `${person.firstName} ${person.surname}`,
         age: person.age,
         city: person.city,
         intention: person.intention,
@@ -253,7 +267,12 @@ async function main() {
       });
       continue;
     } else {
-      stopForResponse(registerResponse, await responseBody(registerResponse));
+      stopForResponse(
+        registerResponse,
+        await responseBody(registerResponse),
+        summary,
+        email,
+      );
     }
 
     if (typeof token !== "string" || token.length === 0) {
@@ -263,7 +282,7 @@ async function main() {
 
     summary.push({
       email,
-      displayName: profile.displayName,
+      displayName: `${person.firstName} ${person.surname}`,
       age: person.age,
       city: person.city,
       intention: person.intention,
@@ -273,6 +292,16 @@ async function main() {
   }
 
   console.table(summary);
+  const counts = summary.reduce(
+    (total, item) => {
+      total[item.action] += 1;
+      return total;
+    },
+    { created: 0, skipped: 0, failed: 0 },
+  );
+  console.log(
+    `Created: ${counts.created}; skipped: ${counts.skipped}; failed: ${counts.failed}.`,
+  );
 }
 
 main().catch(() => {

@@ -12,4 +12,6 @@ export type ApiErrorEnvelopeError = {
   message: string;
   requestId: string;
   fieldErrors?: ApiErrorEnvelopeErrorFieldErrors;
+  /** @minimum 1 */
+  maxBytes?: number;
 };

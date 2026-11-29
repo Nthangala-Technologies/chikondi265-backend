@@ -18,6 +18,21 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
+ * @summary Get the latest app version and update policy
+ */
+export const fetchAppVersionResponseLatestVersionRegExp = new RegExp('^[0-9]+\\.[0-9]+\\.[0-9]+$');
+export const fetchAppVersionResponseMinSupportedVersionRegExp = new RegExp('^[0-9]+\\.[0-9]+\\.[0-9]+$');
+
+
+export const FetchAppVersionResponse = zod.object({
+  "latestVersion": zod.string().regex(fetchAppVersionResponseLatestVersionRegExp),
+  "minSupportedVersion": zod.string().regex(fetchAppVersionResponseMinSupportedVersionRegExp),
+  "downloadUrl": zod.string().describe('HTTPS update URL, or an empty string until a release is configured.'),
+  "forceUpdate": zod.boolean()
+})
+
+
+/**
  * @summary Register a new account and create a session
  */
 export const registerAccountBodyIdentifierMax = 320;
@@ -53,6 +68,7 @@ export const RegisterAccountBody = zod.object({
   "firstName": zod.string().min(1).max(registerAccountBodyProfileFirstNameMax).regex(registerAccountBodyProfileFirstNameRegExp),
   "lastName": zod.string().min(1).max(registerAccountBodyProfileLastNameMax).regex(registerAccountBodyProfileLastNameRegExp),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullish(),
   "city": zod.string().min(1).max(registerAccountBodyProfileCityMax),
   "countryCode": zod.string().min(registerAccountBodyProfileCountryCodeMin).max(registerAccountBodyProfileCountryCodeMax).optional(),
   "bio": zod.string().max(registerAccountBodyProfileBioMax).optional(),
@@ -71,6 +87,7 @@ export const RegisterAccountResponse = zod.object({
   "username": zod.string().nullable(),
   "displayName": zod.string(),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullable(),
   "city": zod.string(),
   "countryCode": zod.string(),
   "bio": zod.string(),
@@ -78,6 +95,7 @@ export const RegisterAccountResponse = zod.object({
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure']),
   "visibilityStatus": zod.string(),
   "verificationStatus": zod.string(),
+  "hasPhoto": zod.boolean(),
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish(),
   "createdAt": zod.string().datetime({"offset":true}),
@@ -111,6 +129,7 @@ export const LoginAccountResponse = zod.object({
   "username": zod.string().nullable(),
   "displayName": zod.string(),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullable(),
   "city": zod.string(),
   "countryCode": zod.string(),
   "bio": zod.string(),
@@ -118,6 +137,7 @@ export const LoginAccountResponse = zod.object({
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure']),
   "visibilityStatus": zod.string(),
   "verificationStatus": zod.string(),
+  "hasPhoto": zod.boolean(),
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish(),
   "createdAt": zod.string().datetime({"offset":true}),
@@ -143,6 +163,7 @@ export const GetCurrentUserResponse = zod.object({
   "username": zod.string().nullable(),
   "displayName": zod.string(),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullable(),
   "city": zod.string(),
   "countryCode": zod.string(),
   "bio": zod.string(),
@@ -150,6 +171,7 @@ export const GetCurrentUserResponse = zod.object({
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure']),
   "visibilityStatus": zod.string(),
   "verificationStatus": zod.string(),
+  "hasPhoto": zod.boolean(),
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish(),
   "createdAt": zod.string().datetime({"offset":true}),
@@ -163,6 +185,36 @@ export const GetCurrentUserResponse = zod.object({
  */
 export const DeleteCurrentAccountResponse = zod.object({
   "deleted": zod.literal(true)
+})
+
+
+/**
+ * @summary Get unread-like, match, and message counts
+ */
+export const getCurrentUserUnreadCountsResponseLikesMin = 0;
+
+export const getCurrentUserUnreadCountsResponseMatchesMin = 0;
+
+export const getCurrentUserUnreadCountsResponseMessagesMin = 0;
+
+
+
+export const GetCurrentUserUnreadCountsResponse = zod.object({
+  "likes": zod.number().int().min(getCurrentUserUnreadCountsResponseLikesMin),
+  "matches": zod.number().int().min(getCurrentUserUnreadCountsResponseMatchesMin),
+  "messages": zod.number().int().min(getCurrentUserUnreadCountsResponseMessagesMin)
+})
+
+
+/**
+ * @summary Mark the likes or matches section as seen
+ */
+export const MarkCurrentUserUnreadCategorySeenBody = zod.object({
+  "category": zod.enum(['likes', 'matches'])
+})
+
+export const MarkCurrentUserUnreadCategorySeenResponse = zod.object({
+  "changed": zod.literal(true)
 })
 
 
@@ -213,6 +265,7 @@ export const SaveCurrentUserProfileBody = zod.object({
   "username": zod.string().min(saveCurrentUserProfileBodyUsernameMin).max(saveCurrentUserProfileBodyUsernameMax).regex(saveCurrentUserProfileBodyUsernameRegExp).optional(),
   "displayName": zod.string().min(1).max(saveCurrentUserProfileBodyDisplayNameMax),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullish(),
   "city": zod.string().min(1).max(saveCurrentUserProfileBodyCityMax),
   "countryCode": zod.string().regex(saveCurrentUserProfileBodyCountryCodeRegExp).default(saveCurrentUserProfileBodyCountryCodeDefault),
   "bio": zod.string().max(saveCurrentUserProfileBodyBioMax).optional(),
@@ -226,6 +279,7 @@ export const SaveCurrentUserProfileResponse = zod.object({
   "username": zod.string().nullable(),
   "displayName": zod.string(),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullable(),
   "city": zod.string(),
   "countryCode": zod.string(),
   "bio": zod.string(),
@@ -233,6 +287,7 @@ export const SaveCurrentUserProfileResponse = zod.object({
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure']),
   "visibilityStatus": zod.string(),
   "verificationStatus": zod.string(),
+  "hasPhoto": zod.boolean(),
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish(),
   "createdAt": zod.string().datetime({"offset":true}),
@@ -267,6 +322,7 @@ export const DeactivateCurrentAccountResponse = zod.object({
   "username": zod.string().nullable(),
   "displayName": zod.string(),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullable(),
   "city": zod.string(),
   "countryCode": zod.string(),
   "bio": zod.string(),
@@ -274,6 +330,7 @@ export const DeactivateCurrentAccountResponse = zod.object({
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure']),
   "visibilityStatus": zod.string(),
   "verificationStatus": zod.string(),
+  "hasPhoto": zod.boolean(),
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish(),
   "createdAt": zod.string().datetime({"offset":true}),
@@ -289,6 +346,7 @@ export const ActivateCurrentAccountResponse = zod.object({
   "username": zod.string().nullable(),
   "displayName": zod.string(),
   "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullable(),
   "city": zod.string(),
   "countryCode": zod.string(),
   "bio": zod.string(),
@@ -296,6 +354,7 @@ export const ActivateCurrentAccountResponse = zod.object({
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure']),
   "visibilityStatus": zod.string(),
   "verificationStatus": zod.string(),
+  "hasPhoto": zod.boolean(),
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish(),
   "createdAt": zod.string().datetime({"offset":true}),
@@ -420,11 +479,12 @@ export const SaveCurrentPreferencesResponse = zod.object({
 export const getDiscoveryQueryLimitDefault = 20;
 export const getDiscoveryQueryLimitMax = 50;
 
-
+export const getDiscoveryQueryIncludeSwipedDefault = false;
 
 export const GetDiscoveryQueryParams = zod.object({
   "limit": zod.coerce.number().int().min(1).max(getDiscoveryQueryLimitMax).default(getDiscoveryQueryLimitDefault),
-  "after": zod.coerce.string().uuid().optional()
+  "after": zod.coerce.string().uuid().optional(),
+  "includeSwiped": zod.coerce.boolean().default(getDiscoveryQueryIncludeSwipedDefault).describe('Include previously swiped profiles for a fresh deck cycle while retaining all other eligibility filters.')
 })
 
 export const getDiscoveryResponseItemsItemAgeMin = 18;
@@ -445,8 +505,9 @@ export const GetDiscoveryResponse = zod.object({
   "photoId": zod.enum(['woman-01', 'woman-02', 'woman-03', 'man-01', 'man-02', 'man-03']),
   "photoUrl": zod.string().nullish()
 })),
-  "nextCursor": zod.string().uuid().nullable()
-})
+  "nextCursor": zod.string().uuid().nullable(),
+  "reason": zod.enum(['GENDER_NOT_SET']).optional().describe('Present when the viewer gender is null or unspecified.')
+}).describe('Eligible opposite-gender profiles, or an empty page when the viewer must set a discovery gender.')
 
 
 /**
@@ -512,6 +573,7 @@ export const GetIncomingLikesResponse = zod.object({
   "items": zod.array(zod.object({
   "action": zod.enum(['like', 'super']),
   "createdAt": zod.string().datetime({"offset":true}),
+  "isNew": zod.boolean(),
   "profile": zod.object({
   "userId": zod.string().uuid(),
   "displayName": zod.string(),
@@ -615,6 +677,7 @@ export const GetConnectionsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "status": zod.enum(['matched', 'chat_enabled', 'closed']),
   "matchedAt": zod.string().datetime({"offset":true}),
+  "isNew": zod.boolean(),
   "chatEnabledAt": zod.string().datetime({"offset":true}).nullable().describe('Active subscription start, for older clients; not a per-chat payment'),
   "chatAccess": zod.enum(['available', 'subscription_required', 'unavailable']),
   "chatAccessExpiresAt": zod.string().datetime({"offset":true}).nullable(),
@@ -655,6 +718,7 @@ export const GetConnectionResponse = zod.object({
   "id": zod.string().uuid(),
   "status": zod.enum(['matched', 'chat_enabled', 'closed']),
   "matchedAt": zod.string().datetime({"offset":true}),
+  "isNew": zod.boolean(),
   "chatEnabledAt": zod.string().datetime({"offset":true}).nullable().describe('Active subscription start, for older clients; not a per-chat payment'),
   "chatAccess": zod.enum(['available', 'subscription_required', 'unavailable']),
   "chatAccessExpiresAt": zod.string().datetime({"offset":true}).nullable(),
@@ -686,6 +750,9 @@ export const GetConnectionMessagesParams = zod.object({
   "id": zod.coerce.string().uuid()
 })
 
+
+
+
 export const GetConnectionMessagesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string().uuid(),
@@ -693,6 +760,15 @@ export const GetConnectionMessagesResponse = zod.object({
   "senderUserId": zod.string().uuid(),
   "clientMessageId": zod.string().uuid(),
   "body": zod.string(),
+  "media": zod.object({
+  "id": zod.string().uuid(),
+  "kind": zod.enum(['audio', 'image', 'video']),
+  "sizeBytes": zod.number().int().min(1),
+  "mime": zod.string(),
+  "durationSeconds": zod.number().nullable(),
+  "moderationStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "expiredAt": zod.string().datetime({"offset":true}).nullable()
+}).optional(),
   "createdAt": zod.string().datetime({"offset":true}),
   "readAt": zod.string().datetime({"offset":true}).nullable()
 })),
@@ -716,12 +792,24 @@ export const CreateConnectionMessageBody = zod.object({
   "clientMessageId": zod.string().uuid()
 })
 
+
+
+
 export const CreateConnectionMessageResponse = zod.object({
   "id": zod.string().uuid(),
   "connectionId": zod.string().uuid(),
   "senderUserId": zod.string().uuid(),
   "clientMessageId": zod.string().uuid(),
   "body": zod.string(),
+  "media": zod.object({
+  "id": zod.string().uuid(),
+  "kind": zod.enum(['audio', 'image', 'video']),
+  "sizeBytes": zod.number().int().min(1),
+  "mime": zod.string(),
+  "durationSeconds": zod.number().nullable(),
+  "moderationStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "expiredAt": zod.string().datetime({"offset":true}).nullable()
+}).optional(),
   "createdAt": zod.string().datetime({"offset":true}),
   "readAt": zod.string().datetime({"offset":true}).nullable()
 })
@@ -758,12 +846,24 @@ export const EditConnectionMessageBody = zod.object({
   "body": zod.string().min(1).max(editConnectionMessageBodyBodyMax)
 })
 
+
+
+
 export const EditConnectionMessageResponse = zod.object({
   "id": zod.string().uuid(),
   "connectionId": zod.string().uuid(),
   "senderUserId": zod.string().uuid(),
   "clientMessageId": zod.string().uuid(),
   "body": zod.string(),
+  "media": zod.object({
+  "id": zod.string().uuid(),
+  "kind": zod.enum(['audio', 'image', 'video']),
+  "sizeBytes": zod.number().int().min(1),
+  "mime": zod.string(),
+  "durationSeconds": zod.number().nullable(),
+  "moderationStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "expiredAt": zod.string().datetime({"offset":true}).nullable()
+}).optional(),
   "createdAt": zod.string().datetime({"offset":true}),
   "readAt": zod.string().datetime({"offset":true}).nullable()
 })
@@ -797,6 +897,9 @@ export const GetConnectionMessagesAfterCursorParams = zod.object({
   "cursor": zod.coerce.string().max(getConnectionMessagesAfterCursorPathCursorMax)
 })
 
+
+
+
 export const GetConnectionMessagesAfterCursorResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string().uuid(),
@@ -804,11 +907,62 @@ export const GetConnectionMessagesAfterCursorResponse = zod.object({
   "senderUserId": zod.string().uuid(),
   "clientMessageId": zod.string().uuid(),
   "body": zod.string(),
+  "media": zod.object({
+  "id": zod.string().uuid(),
+  "kind": zod.enum(['audio', 'image', 'video']),
+  "sizeBytes": zod.number().int().min(1),
+  "mime": zod.string(),
+  "durationSeconds": zod.number().nullable(),
+  "moderationStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "expiredAt": zod.string().datetime({"offset":true}).nullable()
+}).optional(),
   "createdAt": zod.string().datetime({"offset":true}),
   "readAt": zod.string().datetime({"offset":true}).nullable()
 })),
   "nextCursor": zod.string().nullable()
 })
+
+
+/**
+ * @summary Submit a photo or voice note in a chat
+ */
+export const UploadChatMediaBody = zod.object({
+  "connectionId": zod.string().uuid(),
+  "clientMessageId": zod.string().uuid(),
+  "file": zod.instanceof(Blob)
+})
+
+
+
+
+export const UploadChatMediaResponse = zod.object({
+  "id": zod.string().uuid(),
+  "connectionId": zod.string().uuid(),
+  "senderUserId": zod.string().uuid(),
+  "clientMessageId": zod.string().uuid(),
+  "body": zod.string(),
+  "media": zod.object({
+  "id": zod.string().uuid(),
+  "kind": zod.enum(['audio', 'image', 'video']),
+  "sizeBytes": zod.number().int().min(1),
+  "mime": zod.string(),
+  "durationSeconds": zod.number().nullable(),
+  "moderationStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "expiredAt": zod.string().datetime({"offset":true}).nullable()
+}).optional(),
+  "createdAt": zod.string().datetime({"offset":true}),
+  "readAt": zod.string().datetime({"offset":true}).nullable()
+})
+
+
+/**
+ * @summary Read an approved attachment as a permitted participant
+ */
+export const GetChatMediaParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const GetChatMediaResponse = zod.unknown()
 
 
 /**

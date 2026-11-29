@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   gte,
@@ -29,7 +30,7 @@ import {
   canonicalUserPair,
   isEligibleViewer,
   isPositiveSwipe,
-  normalizeProfileIntention,
+  oppositeDiscoveryGender,
   type MatchingViewer,
 } from "./policy";
 import {
@@ -50,10 +51,18 @@ export interface PublicProfile {
   countryCode: string;
   bio: string;
   interests: string[];
-  intention: string;
+  intention: PublicProfileIntention;
   verificationStatus: string;
   photoId: GeneratedProfileAvatarId;
 }
+
+type PublicProfileIntention =
+  | "long-term"
+  | "short-term"
+  | "casual"
+  | "friendship"
+  | "marriage"
+  | "unsure";
 
 export interface ConnectionView {
   id: string;
@@ -87,6 +96,21 @@ export interface UserNotification {
 const profileAge = (birthDate: typeof profilesTable.birthDate) =>
   sql<number>`date_part('year', age(current_date, ${birthDate}))::int`;
 
+function normalizePublicProfileIntention(value: string): PublicProfileIntention {
+  if (value === "relationship") return "long-term";
+  switch (value) {
+    case "long-term":
+    case "short-term":
+    case "casual":
+    case "friendship":
+    case "marriage":
+    case "unsure":
+      return value;
+    default:
+      throw new Error(`Unsupported profile intention value: ${value}`);
+  }
+}
+
 export async function getMatchingViewer(
   executor: MatchingExecutor,
   userId: string,
@@ -102,6 +126,7 @@ export async function getMatchingViewer(
       city: profilesTable.city,
       countryCode: profilesTable.countryCode,
       bio: profilesTable.bio,
+      gender: profilesTable.gender,
       profileInterests: profilesTable.interests,
       intention: profilesTable.intention,
       visibilityStatus: profilesTable.visibilityStatus,
@@ -133,8 +158,9 @@ export async function getMatchingViewer(
       city: row.city,
       countryCode: row.countryCode,
       bio: row.bio,
+      gender: row.gender,
       interests: row.profileInterests,
-      intention: normalizeProfileIntention(row.intention),
+      intention: row.intention,
       visibilityStatus: row.visibilityStatus,
     },
     preferences: {
@@ -149,8 +175,12 @@ export async function getMatchingViewer(
 
 function candidateEligibility(viewer: MatchingViewer) {
   const candidateAge = profileAge(profilesTable.birthDate);
+  const expectedGender = oppositeDiscoveryGender(viewer.profile.gender);
 
   return [
+    expectedGender
+      ? eq(profilesTable.gender, expectedGender)
+      : sql`false`,
     eq(usersTable.status, "active"),
     isNull(usersTable.deletedAt),
     eq(profilesTable.visibilityStatus, "active"),
@@ -180,9 +210,10 @@ function candidateEligibility(viewer: MatchingViewer) {
 function notBlockedEitherWay(
   viewerId: string,
   otherUserId: typeof profilesTable.userId | SQL<string> = profilesTable.userId,
+  executor: MatchingExecutor = db,
 ) {
   return notExists(
-    db
+    executor
       .select({ one: sql`1` })
       .from(blocksTable)
       .where(
@@ -200,9 +231,12 @@ function notBlockedEitherWay(
   );
 }
 
-function notAlreadySwiped(viewerId: string) {
+function notAlreadySwiped(
+  viewerId: string,
+  executor: MatchingExecutor = db,
+) {
   return notExists(
-    db
+    executor
       .select({ one: sql`1` })
       .from(swipesTable)
       .where(
@@ -214,9 +248,12 @@ function notAlreadySwiped(viewerId: string) {
   );
 }
 
-function notAlreadyConnected(viewerId: string) {
+function notAlreadyConnected(
+  viewerId: string,
+  executor: MatchingExecutor = db,
+) {
   return notExists(
-    db
+    executor
       .select({ one: sql`1` })
       .from(connectionsTable)
       .where(
@@ -238,6 +275,7 @@ export async function findDiscoveryPage(
   viewer: MatchingViewer,
   limit: number,
   after?: string,
+  includeSwiped = false,
 ): Promise<{ items: PublicProfile[]; nextCursor: string | null }> {
   const rows = await db
     .select({
@@ -261,7 +299,7 @@ export async function findDiscoveryPage(
       and(
         ...candidateEligibility(viewer),
         ne(profilesTable.userId, viewer.userId),
-        notAlreadySwiped(viewer.userId),
+        includeSwiped ? undefined : notAlreadySwiped(viewer.userId),
         notAlreadyConnected(viewer.userId),
         notBlockedEitherWay(viewer.userId),
         after ? gt(profilesTable.userId, after) : undefined,
@@ -273,7 +311,12 @@ export async function findDiscoveryPage(
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
   return {
-    items: await attachPhotoIds(page),
+    items: await attachPhotoIds(
+      page.map((profile) => ({
+        ...profile,
+        intention: normalizePublicProfileIntention(profile.intention),
+      })),
+    ),
     nextCursor: hasMore ? (page.at(-1)?.userId ?? null) : null,
   };
 }
@@ -315,7 +358,75 @@ export async function findSearchProfiles(
     .orderBy(asc(profilesTable.displayName), asc(profilesTable.userId))
     .limit(20);
 
-  return attachPhotoIds(rows);
+  return attachPhotoIds(
+    rows.map((profile) => ({
+      ...profile,
+      intention: normalizePublicProfileIntention(profile.intention),
+    })),
+  );
+}
+
+function incomingLikeFilters(
+  userId: string,
+  after: Date | null,
+  executor: MatchingExecutor = db,
+) {
+  return and(
+    eq(swipesTable.targetUserId, userId),
+    inArray(swipesTable.action, ["like", "super"]),
+    eq(usersTable.status, "active"),
+    isNull(usersTable.deletedAt),
+    eq(profilesTable.visibilityStatus, "active"),
+    gte(profileAge(profilesTable.birthDate), 18),
+    notAlreadySwiped(userId, executor),
+    notAlreadyConnected(userId, executor),
+    notBlockedEitherWay(userId, profilesTable.userId, executor),
+    after ? gt(swipesTable.createdAt, after) : undefined,
+  );
+}
+
+export async function countNewIncomingLikes(
+  userId: string,
+  after: Date | null,
+  executor: MatchingExecutor = db,
+): Promise<number> {
+  const [row] = await executor
+    .select({ value: count() })
+    .from(swipesTable)
+    .innerJoin(usersTable, eq(usersTable.id, swipesTable.actorUserId))
+    .innerJoin(profilesTable, eq(profilesTable.userId, usersTable.id))
+    .where(incomingLikeFilters(userId, after, executor));
+  return Number(row?.value ?? 0);
+}
+
+export async function countNewMatches(
+  userId: string,
+  after: Date | null,
+  executor: MatchingExecutor = db,
+): Promise<number> {
+  const [row] = await executor
+    .select({ value: count() })
+    .from(connectionsTable)
+    .innerJoin(
+      profilesTable,
+      eq(profilesTable.userId, otherParticipantId(userId)),
+    )
+    .innerJoin(
+      usersTable,
+      eq(usersTable.id, otherParticipantId(userId)),
+    )
+    .where(and(
+      or(
+        eq(connectionsTable.userLowId, userId),
+        eq(connectionsTable.userHighId, userId),
+      ),
+      inArray(connectionsTable.status, ["matched", "chat_enabled"]),
+      eq(usersTable.status, "active"),
+      isNull(usersTable.deletedAt),
+      gte(profileAge(profilesTable.birthDate), 18),
+      after ? gt(connectionsTable.matchedAt, after) : undefined,
+    ));
+  return Number(row?.value ?? 0);
 }
 
 export async function findIncomingLikes(
@@ -338,23 +449,17 @@ export async function findIncomingLikes(
     .from(swipesTable)
     .innerJoin(usersTable, eq(usersTable.id, swipesTable.actorUserId))
     .innerJoin(profilesTable, eq(profilesTable.userId, usersTable.id))
-    .where(
-      and(
-        eq(swipesTable.targetUserId, userId),
-        inArray(swipesTable.action, ["like", "super"]),
-        eq(usersTable.status, "active"),
-        isNull(usersTable.deletedAt),
-        eq(profilesTable.visibilityStatus, "active"),
-        gte(profileAge(profilesTable.birthDate), 18),
-        notAlreadySwiped(userId),
-        notAlreadyConnected(userId),
-        notBlockedEitherWay(userId),
-      ),
-    )
+    .where(incomingLikeFilters(userId, null))
     .orderBy(desc(swipesTable.createdAt))
     .limit(50);
 
-  return (await attachPhotoIds(rows)).map((row) => {
+  const profiles = await attachPhotoIds(
+    rows.map((profile) => ({
+      ...profile,
+      intention: normalizePublicProfileIntention(profile.intention),
+    })),
+  );
+  return profiles.map((row) => {
     const { action, createdAt, ...profile } = row;
     return {
       action: action as "like" | "super",
@@ -615,7 +720,12 @@ async function getPublicProfiles(
       ),
     );
 
-  const profiles = await attachPhotoIds(rows);
+  const profiles = await attachPhotoIds(
+    rows.map((profile) => ({
+      ...profile,
+      intention: normalizePublicProfileIntention(profile.intention),
+    })),
+  );
   return new Map(profiles.map((profile) => [profile.userId, profile]));
 }
 
@@ -644,15 +754,8 @@ async function attachPhotoIds<T extends { userId: string }>(
 
   return profiles.map((profile) => {
     const objectKey = photoKeys.get(profile.userId);
-    const normalizedProfile =
-      "intention" in profile && typeof profile.intention === "string"
-        ? {
-            ...profile,
-            intention: normalizeProfileIntention(profile.intention),
-          }
-        : profile;
     return {
-      ...normalizedProfile,
+      ...profile,
       photoId:
         avatarIdFromObjectKey(objectKey) ??
         defaultAvatarForUser(profile.userId),
