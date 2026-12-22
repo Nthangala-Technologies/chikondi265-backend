@@ -179,7 +179,11 @@ function candidateEligibility(viewer: MatchingViewer) {
 
   return [
     expectedGender
-      ? eq(profilesTable.gender, expectedGender)
+      ? or(
+          eq(profilesTable.gender, expectedGender),
+          isNull(profilesTable.gender),
+          eq(profilesTable.gender, "unspecified"),
+        )
       : sql`false`,
     eq(usersTable.status, "active"),
     isNull(usersTable.deletedAt),

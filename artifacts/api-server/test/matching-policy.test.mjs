@@ -56,17 +56,17 @@ test("requires an active, visible adult profile", () => {
   assert.equal(isEligibleViewer({ ...eligibleViewer, age: 17 }), false);
 });
 
-test("matches only the opposite binary gender in discovery", () => {
+test("matches opposite and gender-neutral profiles in discovery", () => {
   assert.equal(oppositeDiscoveryGender("male"), "female");
   assert.equal(oppositeDiscoveryGender("female"), "male");
   assert.equal(isCompatibleDiscoveryGender("male", "female"), true);
   assert.equal(isCompatibleDiscoveryGender("female", "male"), true);
   assert.equal(isCompatibleDiscoveryGender("male", "male"), false);
   assert.equal(isCompatibleDiscoveryGender("female", "female"), false);
-  assert.equal(isCompatibleDiscoveryGender("male", null), false);
-  assert.equal(isCompatibleDiscoveryGender("female", null), false);
-  assert.equal(isCompatibleDiscoveryGender("male", "unspecified"), false);
-  assert.equal(isCompatibleDiscoveryGender("female", "unspecified"), false);
+  assert.equal(isCompatibleDiscoveryGender("male", null), true);
+  assert.equal(isCompatibleDiscoveryGender("female", null), true);
+  assert.equal(isCompatibleDiscoveryGender("male", "unspecified"), true);
+  assert.equal(isCompatibleDiscoveryGender("female", "unspecified"), true);
 });
 
 test("blocks discovery for null and unspecified viewer genders", () => {
