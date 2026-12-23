@@ -30,8 +30,10 @@ import {
   canonicalUserPair,
   isEligibleViewer,
   isPositiveSwipe,
+  normalizePublicProfileIntention,
   oppositeDiscoveryGender,
   type MatchingViewer,
+  type PublicProfileIntention,
 } from "./policy";
 import {
   avatarIdFromObjectKey,
@@ -55,14 +57,6 @@ export interface PublicProfile {
   verificationStatus: string;
   photoId: GeneratedProfileAvatarId;
 }
-
-type PublicProfileIntention =
-  | "long-term"
-  | "short-term"
-  | "casual"
-  | "friendship"
-  | "marriage"
-  | "unsure";
 
 export interface ConnectionView {
   id: string;
@@ -95,21 +89,6 @@ export interface UserNotification {
 
 const profileAge = (birthDate: typeof profilesTable.birthDate) =>
   sql<number>`date_part('year', age(current_date, ${birthDate}))::int`;
-
-function normalizePublicProfileIntention(value: string): PublicProfileIntention {
-  if (value === "relationship") return "long-term";
-  switch (value) {
-    case "long-term":
-    case "short-term":
-    case "casual":
-    case "friendship":
-    case "marriage":
-    case "unsure":
-      return value;
-    default:
-      throw new Error(`Unsupported profile intention value: ${value}`);
-  }
-}
 
 export async function getMatchingViewer(
   executor: MatchingExecutor,

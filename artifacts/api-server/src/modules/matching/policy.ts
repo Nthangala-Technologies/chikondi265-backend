@@ -25,6 +25,37 @@ export interface MatchingViewer {
 
 export type DiscoveryGender = "male" | "female";
 
+export type PublicProfileIntention =
+  | "long-term"
+  | "short-term"
+  | "casual"
+  | "friendship"
+  | "marriage"
+  | "unsure";
+
+export function normalizePublicProfileIntention(
+  value: string | null | undefined,
+): PublicProfileIntention {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (normalized === "relationship" || normalized === "long") {
+    return "long-term";
+  }
+  if (normalized === "short") {
+    return "short-term";
+  }
+  switch (normalized) {
+    case "long-term":
+    case "short-term":
+    case "casual":
+    case "friendship":
+    case "marriage":
+    case "unsure":
+      return normalized;
+    default:
+      return "unsure";
+  }
+}
+
 export function oppositeDiscoveryGender(
   gender: string | null,
 ): DiscoveryGender | null {

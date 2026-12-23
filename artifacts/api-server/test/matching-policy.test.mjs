@@ -7,6 +7,7 @@ import {
   isCompatibleDiscoveryGender,
   isEligibleViewer,
   isPositiveSwipe,
+  normalizePublicProfileIntention,
   oppositeDiscoveryGender,
 } from "../src/modules/matching/policy.ts";
 
@@ -107,4 +108,14 @@ test("canonicalizes a pair consistently regardless of swipe direction", () => {
   const second = "00000000-0000-0000-0000-000000000002";
   assert.deepEqual(canonicalUserPair(first, second), [first, second]);
   assert.deepEqual(canonicalUserPair(second, first), [first, second]);
+});
+
+test("normalizes legacy, cased, and unexpected profile intentions without throwing", () => {
+  assert.equal(normalizePublicProfileIntention("long-term"), "long-term");
+  assert.equal(normalizePublicProfileIntention("LONG"), "long-term");
+  assert.equal(normalizePublicProfileIntention("relationship"), "long-term");
+  assert.equal(normalizePublicProfileIntention("SHORT"), "short-term");
+  assert.equal(normalizePublicProfileIntention(" Marriage "), "marriage");
+  assert.equal(normalizePublicProfileIntention("unexpected-value"), "unsure");
+  assert.equal(normalizePublicProfileIntention(null), "unsure");
 });
