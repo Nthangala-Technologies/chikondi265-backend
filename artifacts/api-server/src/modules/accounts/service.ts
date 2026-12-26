@@ -11,16 +11,40 @@ import { hashPassword, verifyPassword } from "../auth/security";
 export async function changeCurrentPassword(
   userId: string,
   currentSessionTokenHash: string,
-  currentPassword: string,
+  currentPassword: string | undefined,
   newPassword: string,
 ) {
   const [user] = await db
-    .select({ passwordHash: usersTable.passwordHash })
+    .select({
+      passwordHash: usersTable.passwordHash,
+      mustChangePassword: usersTable.mustChangePassword,
+      tempPasswordExpiresAt: usersTable.tempPasswordExpiresAt,
+    })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
     .limit(1);
 
-  if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) {
+  if (!user) {
+    throw new ApiError(404, "NOT_FOUND", "Account not found.");
+  }
+
+  if (
+    user.mustChangePassword &&
+    user.tempPasswordExpiresAt &&
+    user.tempPasswordExpiresAt.getTime() <= Date.now()
+  ) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "Temporary password expired — contact support",
+    );
+  }
+
+  if (
+    !user.mustChangePassword &&
+    (!currentPassword ||
+      !(await verifyPassword(currentPassword, user.passwordHash)))
+  ) {
     throw new ApiError(
       401,
       "UNAUTHENTICATED",
@@ -28,7 +52,11 @@ export async function changeCurrentPassword(
     );
   }
 
-  if (currentPassword === newPassword) {
+  if (
+    (currentPassword && currentPassword === newPassword) ||
+    (user.mustChangePassword &&
+      (await verifyPassword(newPassword, user.passwordHash)))
+  ) {
     throw new ApiError(
       400,
       "BAD_REQUEST",
@@ -42,7 +70,11 @@ export async function changeCurrentPassword(
   await db.transaction(async (tx) => {
     const [updatedUser] = await tx
       .update(usersTable)
-      .set({ passwordHash })
+      .set({
+        passwordHash,
+        mustChangePassword: false,
+        tempPasswordExpiresAt: null,
+      })
       .where(eq(usersTable.id, userId))
       .returning({ id: usersTable.id });
 

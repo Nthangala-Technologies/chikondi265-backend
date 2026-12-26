@@ -120,6 +120,20 @@
       "when": 1795964835388,
       "tag": "0016_chat_media_retention_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797864600106,
+      "tag": "0017_small_jamie_braddock",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798014694727,
+      "tag": "0018_superb_stone_men",
+      "breakpoints": true
     }
   ]
 }

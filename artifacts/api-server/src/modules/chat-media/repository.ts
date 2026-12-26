@@ -1,5 +1,22 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
-import { chatMediaTable, db, messagesTable, type ChatMedia } from "@workspace/db";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
+import {
+  chatMediaTable,
+  db,
+  messagesTable,
+  profilesTable,
+  type ChatMedia,
+} from "@workspace/db";
 import { ApiError } from "../../middleware/error-handler";
 
 type ChatMediaExecutor = Pick<typeof db, "execute" | "select" | "update">;
@@ -100,6 +117,91 @@ export async function findApprovedMedia(id: string) {
   return row ?? null;
 }
 
+export async function listPendingChatMedia(input: {
+  limit: number;
+  offset: number;
+}) {
+  const rows = await db
+    .select({
+      id: chatMediaTable.id,
+      connectionId: messagesTable.connectionId,
+      ownerUserId: chatMediaTable.ownerUserId,
+      senderDisplayName: profilesTable.displayName,
+      kind: chatMediaTable.kind,
+      sizeBytes: chatMediaTable.sizeBytes,
+      mime: chatMediaTable.mime,
+      createdAt: chatMediaTable.createdAt,
+    })
+    .from(chatMediaTable)
+    .innerJoin(messagesTable, eq(chatMediaTable.messageId, messagesTable.id))
+    .innerJoin(profilesTable, eq(chatMediaTable.ownerUserId, profilesTable.userId))
+    .where(
+      and(
+        eq(chatMediaTable.moderationStatus, "pending"),
+        isNotNull(chatMediaTable.objectKey),
+        isNull(chatMediaTable.expiredAt),
+      ),
+    )
+    .orderBy(asc(chatMediaTable.createdAt), asc(chatMediaTable.id))
+    .limit(input.limit + 1)
+    .offset(input.offset);
+  const hasMore = rows.length > input.limit;
+  return {
+    items: rows.slice(0, input.limit).map((row) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    nextOffset: hasMore ? input.offset + input.limit : null,
+  };
+}
+
+export async function findPendingChatMedia(id: string) {
+  const [row] = await db
+    .select({ media: chatMediaTable, message: messagesTable })
+    .from(chatMediaTable)
+    .innerJoin(messagesTable, eq(chatMediaTable.messageId, messagesTable.id))
+    .where(
+      and(
+        eq(chatMediaTable.id, id),
+        eq(chatMediaTable.moderationStatus, "pending"),
+        isNotNull(chatMediaTable.objectKey),
+        isNull(chatMediaTable.expiredAt),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export async function reviewPendingChatMedia(
+  id: string,
+  moderationStatus: "approved" | "rejected",
+) {
+  return db.transaction(async (tx) => {
+    const [media] = await tx
+      .update(chatMediaTable)
+      .set({ moderationStatus })
+      .where(
+        and(
+          eq(chatMediaTable.id, id),
+          eq(chatMediaTable.moderationStatus, "pending"),
+          isNotNull(chatMediaTable.messageId),
+          isNotNull(chatMediaTable.objectKey),
+          isNull(chatMediaTable.expiredAt),
+        ),
+      )
+      .returning();
+    if (!media?.messageId) return null;
+
+    const [message] = await tx
+      .select()
+      .from(messagesTable)
+      .where(eq(messagesTable.id, media.messageId))
+      .limit(1);
+    if (!message) return null;
+    return { media, message };
+  });
+}
+
 export async function saveChatMedia(input: {
   ownerUserId: string;
   connectionId: string;
@@ -139,7 +241,7 @@ export async function saveChatMedia(input: {
       ...mediaValues,
       ownerUserId,
       messageId: message.id,
-      moderationStatus: "approved",
+      moderationStatus: "pending",
     }).returning();
     if (!media) throw new Error("Chat media was not inserted.");
     return { message, media: publicChatMedia(media) };

@@ -23,4 +23,5 @@ export interface PublicProfile {
   photoId: PublicProfilePhotoId;
   /** @nullable */
   photoUrl?: string | null;
+  is_online: boolean;
 }

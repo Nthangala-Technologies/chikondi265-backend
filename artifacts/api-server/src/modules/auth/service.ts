@@ -20,6 +20,7 @@ import {
   sessionExpiry,
   verifyPassword,
 } from "./security";
+import type { VerifiedGoogleIdentity } from "./google-identity";
 
 export type RegisterAccountInput = {
   identifier: string;
@@ -30,6 +31,13 @@ export type RegisterAccountInput = {
 export type LoginAccountInput = {
   identifier: string;
   password: string;
+};
+
+export type GoogleProfileRequiredResponse = {
+  needsProfile: true;
+  email: string;
+  firstName: string;
+  lastName: string;
 };
 
 function normalizeIdentifier(value: string): { email: string | null; phone: string | null } {
@@ -259,6 +267,7 @@ export async function registerAccount(input: RegisterAccountInput) {
           photoId: defaultAvatarForGender(savedProfile.gender),
           photoUrl: null,
         },
+        requiresPasswordChange: false,
       };
     });
 
@@ -292,6 +301,190 @@ export async function registerAccount(input: RegisterAccountInput) {
   }
 }
 
+export async function signInWithGoogleIdentity(
+  identity: VerifiedGoogleIdentity,
+  profileInput?: RegisterProfileInput,
+) {
+  const email = normalizeEmail(identity.email);
+  const googleAccountFields = {
+    id: usersTable.id,
+    email: usersTable.email,
+    authProvider: usersTable.authProvider,
+    authSubject: usersTable.authSubject,
+    passwordHash: usersTable.passwordHash,
+    status: usersTable.status,
+    deletedAt: usersTable.deletedAt,
+    mustChangePassword: usersTable.mustChangePassword,
+  };
+
+  const [linkedAccount] = await db
+    .select(googleAccountFields)
+    .from(usersTable)
+    .where(
+      and(
+        eq(usersTable.authProvider, "google"),
+        eq(usersTable.authSubject, identity.subject),
+      ),
+    )
+    .limit(1);
+
+  if (linkedAccount) {
+    if (linkedAccount.status !== "active" || linkedAccount.deletedAt) {
+      throw new ApiError(403, "FORBIDDEN", "This account is not available.");
+    }
+    const profile = await getOwnProfile(linkedAccount.id);
+    const session = await saveSession(linkedAccount.id);
+    return {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      userId: linkedAccount.id,
+      email: linkedAccount.email,
+      profile: profile ?? null,
+      requiresPasswordChange: linkedAccount.mustChangePassword,
+    };
+  }
+
+  const [emailAccount] = await db
+    .select(googleAccountFields)
+    .from(usersTable)
+    .where(eq(usersTable.email, email))
+    .limit(1);
+
+  if (emailAccount) {
+    if (emailAccount.status !== "active" || emailAccount.deletedAt) {
+      throw new ApiError(403, "FORBIDDEN", "This account is not available.");
+    }
+    if (emailAccount.authProvider !== "password" || !emailAccount.passwordHash) {
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        "This verified email is already linked to another sign-in method.",
+      );
+    }
+
+    const [account] = await db
+      .update(usersTable)
+      .set({
+        authProvider: "google",
+        authSubject: identity.subject,
+      })
+      .where(
+        and(
+          eq(usersTable.id, emailAccount.id),
+          eq(usersTable.authProvider, "password"),
+        ),
+      )
+      .returning(googleAccountFields);
+
+    if (!account) {
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        "This account changed while Google sign-in was finishing. Please try again.",
+      );
+    }
+
+    const profile = await getOwnProfile(account.id);
+    const session = await saveSession(account.id);
+    return {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      userId: account.id,
+      email: account.email,
+      profile: profile ?? null,
+      requiresPasswordChange: account.mustChangePassword,
+    };
+  }
+
+  if (!profileInput) {
+    return {
+      needsProfile: true,
+      email,
+      firstName: identity.givenName ?? "",
+      lastName: identity.familyName ?? "",
+    } satisfies GoogleProfileRequiredResponse;
+  }
+
+  const profile = normalizeProfile(profileInput);
+  if (!isAtLeast18(profile.birthDate)) {
+    throw new ApiError(
+      400,
+      "BAD_REQUEST",
+      "You must be at least 18 to create an account.",
+    );
+  }
+
+  try {
+    return await db.transaction(async (transaction) => {
+      const [user] = await transaction
+        .insert(usersTable)
+        .values({
+          authProvider: "google",
+          authSubject: identity.subject,
+          email,
+          phone: null,
+          passwordHash: null,
+        })
+        .returning({
+          id: usersTable.id,
+          email: usersTable.email,
+        });
+
+      const [savedProfile] = await transaction
+        .insert(profilesTable)
+        .values({
+          userId: user.id,
+          ...profile,
+          username: createRegistrationUsername(
+            profileInput.firstName,
+            profileInput.lastName,
+          ),
+        })
+        .returning();
+
+      const token = createSessionToken();
+      const tokenHash = hashSessionToken(token);
+      const expiresAt = sessionExpiry();
+      await transaction.insert(authSessionsTable).values({
+        tokenHash,
+        userId: user.id,
+        expiresAt,
+      });
+
+      return {
+        token,
+        expiresAt,
+        userId: user.id,
+        email: user.email,
+        profile: {
+          ...savedProfile,
+          hasPhoto: false,
+          photoId: defaultAvatarForGender(savedProfile.gender),
+          photoUrl: null,
+        },
+        requiresPasswordChange: false,
+      };
+    });
+  } catch (error) {
+    if (isEmailUniqueViolation(error)) {
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        "This email was used to create another account. Sign in again to link it.",
+      );
+    }
+    if (isUsernameUniqueViolation(error)) {
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        "A profile with this username already exists.",
+        { username: ["Choose a different username."] },
+      );
+    }
+    throw error;
+  }
+}
+
 export async function loginAccount(input: LoginAccountInput) {
   const identifier = normalizeIdentifier(input.identifier);
   const query = db
@@ -299,6 +492,8 @@ export async function loginAccount(input: LoginAccountInput) {
       id: usersTable.id,
       email: usersTable.email,
       passwordHash: usersTable.passwordHash,
+      mustChangePassword: usersTable.mustChangePassword,
+      tempPasswordExpiresAt: usersTable.tempPasswordExpiresAt,
       status: usersTable.status,
       deletedAt: usersTable.deletedAt,
     })
@@ -325,6 +520,18 @@ export async function loginAccount(input: LoginAccountInput) {
     throw new ApiError(403, "FORBIDDEN", "This account is not available.");
   }
 
+  if (
+    account.mustChangePassword &&
+    account.tempPasswordExpiresAt &&
+    account.tempPasswordExpiresAt.getTime() <= Date.now()
+  ) {
+    throw new ApiError(
+      401,
+      "UNAUTHENTICATED",
+      "Temporary password expired — contact support",
+    );
+  }
+
   const profile = await getOwnProfile(account.id);
   const session = await saveSession(account.id);
 
@@ -334,6 +541,7 @@ export async function loginAccount(input: LoginAccountInput) {
     userId: account.id,
     email: account.email,
     profile: profile ?? null,
+    requiresPasswordChange: account.mustChangePassword,
   };
 }
 
@@ -343,6 +551,8 @@ export async function resolveSession(tokenHash: string) {
       userId: usersTable.id,
       status: usersTable.status,
       deletedAt: usersTable.deletedAt,
+      mustChangePassword: usersTable.mustChangePassword,
+      tempPasswordExpiresAt: usersTable.tempPasswordExpiresAt,
     })
     .from(authSessionsTable)
     .innerJoin(usersTable, eq(authSessionsTable.userId, usersTable.id))

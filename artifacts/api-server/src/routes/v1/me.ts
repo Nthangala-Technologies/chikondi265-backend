@@ -162,7 +162,11 @@ function collectFieldErrors(
 
 router.get("/me", async (_req, res, next) => {
   try {
-    res.json(await getCurrentUserProfile(res.locals.userId as string));
+    res.json({
+      ...(await getCurrentUserProfile(res.locals.userId as string)),
+      requiresPasswordChange:
+        res.locals.requiresPasswordChange === true,
+    });
   } catch (error) {
     next(error);
   }

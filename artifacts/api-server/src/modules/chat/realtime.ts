@@ -103,7 +103,12 @@ async function authenticateCredentials(
   }
 
   const session = await resolveSession(hashSessionToken(token));
-  if (!session || session.status !== "active" || session.deletedAt) {
+  if (
+    !session ||
+    session.status !== "active" ||
+    session.deletedAt ||
+    session.mustChangePassword
+  ) {
     throw new ChatSocketAuthError("UNAUTHENTICATED", "A valid session is required.");
   }
 

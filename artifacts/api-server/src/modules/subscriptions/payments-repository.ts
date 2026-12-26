@@ -50,6 +50,7 @@ export async function findSubscriptionPlan(
     .limit(1);
   return record ?? null;
 }
+
 export async function reserveSubscriptionPaymentAttempt(input: {
   userId: string;
   plan: "daily" | "weekly" | "monthly";

@@ -25,4 +25,5 @@ export interface SearchUserProfile {
   photoId: SearchUserProfilePhotoId;
   /** @nullable */
   photoUrl: string | null;
+  is_online: boolean;
 }

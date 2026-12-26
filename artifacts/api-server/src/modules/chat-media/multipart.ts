@@ -6,6 +6,7 @@ import { maximumFileBytes, normalizeAndRejectVideoMime } from "./policy";
 export type MultipartMedia = {
   connectionId: string;
   clientMessageId: string;
+  acceptedMediaTerms: true;
   mime: string;
   bytes: Buffer;
 };
@@ -16,7 +17,7 @@ export function readMultipartMedia(req: Request): Promise<MultipartMedia> {
     try {
       parser = Busboy({
         headers: req.headers,
-        limits: { files: 1, fields: 2, parts: 4, fieldSize: 80, fileSize: maximumFileBytes + 1 },
+        limits: { files: 1, fields: 3, parts: 5, fieldSize: 80, fileSize: maximumFileBytes + 1 },
       });
     } catch {
       reject(new ApiError(400, "BAD_REQUEST", "A multipart media upload is required."));
@@ -28,7 +29,11 @@ export function readMultipartMedia(req: Request): Promise<MultipartMedia> {
     let mime = "";
     const chunks: Buffer[] = [];
     const fields = new Map<string, string>();
-    const badRequest = () => new ApiError(400, "BAD_REQUEST", "Send one file, a connection ID, and a message ID.");
+    const badRequest = () => new ApiError(
+      400,
+      "BAD_REQUEST",
+      "Send one file, both message IDs, and accept the chat media rules.",
+    );
     const sizeError = () => new ApiError(
       413,
       "FILE_TOO_LARGE",
@@ -61,7 +66,11 @@ export function readMultipartMedia(req: Request): Promise<MultipartMedia> {
     req.once("aborted", abort);
     req.once("error", abort);
     parser.on("field", (name, value, info) => {
-      if (info.valueTruncated || fields.has(name) || !["connectionId", "clientMessageId"].includes(name)) {
+      if (
+        info.valueTruncated ||
+        fields.has(name) ||
+        !["connectionId", "clientMessageId", "acceptedMediaTerms"].includes(name)
+      ) {
         fail(badRequest());
         return;
       }
@@ -96,13 +105,24 @@ export function readMultipartMedia(req: Request): Promise<MultipartMedia> {
       if (settled) return;
       const connectionId = fields.get("connectionId");
       const clientMessageId = fields.get("clientMessageId");
-      if (!connectionId || !clientMessageId || !size) {
+      if (
+        !connectionId ||
+        !clientMessageId ||
+        fields.get("acceptedMediaTerms") !== "true" ||
+        !size
+      ) {
         fail(badRequest());
         return;
       }
       settled = true;
       cleanUp();
-      resolve({ connectionId, clientMessageId, mime, bytes: Buffer.concat(chunks, size) });
+      resolve({
+        connectionId,
+        clientMessageId,
+        acceptedMediaTerms: true,
+        mime,
+        bytes: Buffer.concat(chunks, size),
+      });
     });
     req.pipe(parser);
   });

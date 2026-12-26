@@ -14,4 +14,5 @@ export interface AuthSessionResponse {
   /** @nullable */
   email: string | null;
   profile: Profile | null;
+  requiresPasswordChange: boolean;
 }

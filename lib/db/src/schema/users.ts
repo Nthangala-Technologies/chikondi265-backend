@@ -2,6 +2,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { sql } from "drizzle-orm";
 import {
   check,
+  boolean,
   pgTable,
   text,
   timestamp,
@@ -20,6 +21,12 @@ export const usersTable = pgTable(
     email: varchar("email", { length: 320 }),
     phone: varchar("phone", { length: 16 }),
     passwordHash: text("password_hash"),
+    mustChangePassword: boolean("must_change_password")
+      .notNull()
+      .default(false),
+    tempPasswordExpiresAt: timestamp("temp_password_expires_at", {
+      withTimezone: true,
+    }),
     status: text("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -28,6 +35,7 @@ export const usersTable = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [

@@ -42,6 +42,7 @@ import {
   type GeneratedProfileAvatarId,
 } from "../profiles/avatars";
 import { findActiveSubscription } from "../subscriptions/repository";
+import { isOnlineAt } from "../presence/policy";
 
 type MatchingExecutor = Pick<typeof db, "select">;
 
@@ -55,6 +56,7 @@ export interface PublicProfile {
   interests: string[];
   intention: PublicProfileIntention;
   verificationStatus: string;
+  is_online: boolean;
   photoId: GeneratedProfileAvatarId;
 }
 
@@ -89,6 +91,15 @@ export interface UserNotification {
 
 const profileAge = (birthDate: typeof profilesTable.birthDate) =>
   sql<number>`date_part('year', age(current_date, ${birthDate}))::int`;
+
+function textArrayParam(values: string[]) {
+  return values.length > 0
+    ? sql`ARRAY[${sql.join(
+        values.map((value) => sql`${value}`),
+        sql`, `,
+      )}]::text[]`
+    : sql`'{}'::text[]`;
+}
 
 export async function getMatchingViewer(
   executor: MatchingExecutor,
@@ -175,18 +186,26 @@ function candidateEligibility(viewer: MatchingViewer) {
     viewer.preferences.intentions.length > 0
       ? inArray(profilesTable.intention, viewer.preferences.intentions)
       : undefined,
-    sql`cardinality(coalesce(${userPreferencesTable.intentions}, '{}'::text[])) = 0
-      OR ${viewer.profile.intention} = ANY(coalesce(${userPreferencesTable.intentions}, '{}'::text[]))`,
+    or(
+      sql`cardinality(coalesce(${userPreferencesTable.intentions}, '{}'::text[])) = 0`,
+      sql`${viewer.profile.intention} = ANY(coalesce(${userPreferencesTable.intentions}, '{}'::text[]))`,
+    ),
     viewer.preferences.cities.length > 0
       ? inArray(profilesTable.city, viewer.preferences.cities)
       : undefined,
-    sql`cardinality(coalesce(${userPreferencesTable.cities}, '{}'::text[])) = 0
-      OR ${viewer.profile.city} = ANY(coalesce(${userPreferencesTable.cities}, '{}'::text[]))`,
+    or(
+      sql`cardinality(coalesce(${userPreferencesTable.cities}, '{}'::text[])) = 0`,
+      sql`${viewer.profile.city} = ANY(coalesce(${userPreferencesTable.cities}, '{}'::text[]))`,
+    ),
     viewer.preferences.interests.length > 0
-      ? sql`${profilesTable.interests} && ${viewer.preferences.interests}`
+      ? sql`${profilesTable.interests} && ${textArrayParam(viewer.preferences.interests)}`
       : undefined,
-    sql`cardinality(coalesce(${userPreferencesTable.interests}, '{}'::text[])) = 0
-      OR ${profilesTable.interests} && coalesce(${userPreferencesTable.interests}, '{}'::text[])`,
+    or(
+      sql`cardinality(coalesce(${userPreferencesTable.interests}, '{}'::text[])) = 0`,
+      viewer.profile.interests.length > 0
+        ? sql`${textArrayParam(viewer.profile.interests)} && coalesce(${userPreferencesTable.interests}, '{}'::text[])`
+        : sql`false`,
+    ),
   ];
 }
 
@@ -271,6 +290,7 @@ export async function findDiscoveryPage(
       interests: profilesTable.interests,
       intention: profilesTable.intention,
       verificationStatus: profilesTable.verificationStatus,
+      lastSeenAt: usersTable.lastSeenAt,
     })
     .from(profilesTable)
     .innerJoin(usersTable, eq(usersTable.id, profilesTable.userId))
@@ -321,6 +341,7 @@ export async function findSearchProfiles(
       interests: profilesTable.interests,
       intention: profilesTable.intention,
       verificationStatus: profilesTable.verificationStatus,
+      lastSeenAt: usersTable.lastSeenAt,
     })
     .from(profilesTable)
     .innerJoin(usersTable, eq(usersTable.id, profilesTable.userId))
@@ -428,6 +449,7 @@ export async function findIncomingLikes(
       interests: profilesTable.interests,
       intention: profilesTable.intention,
       verificationStatus: profilesTable.verificationStatus,
+      lastSeenAt: usersTable.lastSeenAt,
     })
     .from(swipesTable)
     .innerJoin(usersTable, eq(usersTable.id, swipesTable.actorUserId))
@@ -691,6 +713,7 @@ async function getPublicProfiles(
       interests: profilesTable.interests,
       intention: profilesTable.intention,
       verificationStatus: profilesTable.verificationStatus,
+      lastSeenAt: usersTable.lastSeenAt,
     })
     .from(profilesTable)
     .innerJoin(usersTable, eq(usersTable.id, profilesTable.userId))
@@ -712,10 +735,18 @@ async function getPublicProfiles(
   return new Map(profiles.map((profile) => [profile.userId, profile]));
 }
 
-async function attachPhotoIds<T extends { userId: string }>(
+async function attachPhotoIds<
+  T extends { userId: string; lastSeenAt: Date | null },
+>(
   profiles: T[],
 ): Promise<
-  Array<T & { photoId: GeneratedProfileAvatarId; photoUrl: string | null }>
+  Array<
+    Omit<T, "lastSeenAt"> & {
+      is_online: boolean;
+      photoId: GeneratedProfileAvatarId;
+      photoUrl: string | null;
+    }
+  >
 > {
   if (profiles.length === 0) return [];
 
@@ -737,8 +768,10 @@ async function attachPhotoIds<T extends { userId: string }>(
 
   return profiles.map((profile) => {
     const objectKey = photoKeys.get(profile.userId);
+    const { lastSeenAt, ...publicProfile } = profile;
     return {
-      ...profile,
+      ...publicProfile,
+      is_online: isOnlineAt(lastSeenAt),
       photoId:
         avatarIdFromObjectKey(objectKey) ??
         defaultAvatarForUser(profile.userId),

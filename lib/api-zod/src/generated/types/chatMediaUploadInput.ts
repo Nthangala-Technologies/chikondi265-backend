@@ -9,5 +9,7 @@
 export interface ChatMediaUploadInput {
   connectionId: string;
   clientMessageId: string;
+  /** Explicit confirmation that the sender accepted the chat media rules */
+  acceptedMediaTerms: true;
   file: Blob | File;
 }

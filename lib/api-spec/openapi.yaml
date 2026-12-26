@@ -18,6 +18,8 @@ tags:
     description: Authenticated user profile operations
   - name: matching
     description: Discovery, swipes, and connections
+  - name: presence
+    description: Lightweight authenticated online presence
 paths:
   /healthz:
     get:
@@ -105,13 +107,63 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiErrorEnvelope"
         "401":
-          description: Email or password is incorrect
+          description: Credentials are incorrect or the temporary password expired
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorEnvelope"
         "429":
           description: Too many sign-in attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/auth/google:
+    post:
+      operationId: googleSignIn
+      tags: [auth]
+      summary: Verify a Google ID token and sign in or request profile details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleSignInInput"
+      responses:
+        "200":
+          description: Existing account session or required profile details
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AuthSessionResponse"
+                  - $ref: "#/components/schemas/GoogleSignInProfileRequiredResponse"
+        "400":
+          description: Invalid Google sign-in request or profile details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "401":
+          description: Google token is invalid, expired, or unverified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "409":
+          description: Google identity conflicts with an existing account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "429":
+          description: Too many Google sign-in attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "503":
+          description: Google sign-in is not configured on this server
           content:
             application/json:
               schema:
@@ -126,6 +178,22 @@ paths:
       responses:
         "204":
           description: Session revoked
+        "401":
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/presence/heartbeat:
+    post:
+      operationId: sendPresenceHeartbeat
+      tags: [presence]
+      summary: Record that the authenticated user is active
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Heartbeat recorded
         "401":
           description: Missing or invalid authentication
           content:
@@ -1200,6 +1268,146 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/moderation/chat-media:
+    get:
+      operationId: listPendingChatMedia
+      tags: [safety]
+      summary: List chat attachments awaiting review
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+      responses:
+        "200":
+          description: Oldest pending chat attachments first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingChatMediaPage"
+        "400":
+          description: Invalid queue pagination
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "401":
+          description: Missing or invalid authentication
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "403":
+          description: Caller is not an authorized safety moderator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/moderation/chat-media/{id}/file:
+    get:
+      operationId: getModerationChatMediaFile
+      tags: [safety]
+      summary: Read a pending attachment for authorized moderation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Pending media bytes for safety review
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Caller is not an authorized safety moderator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "404":
+          description: Attachment is no longer pending or available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "410":
+          description: The attachment has expired and its binary was removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/moderation/chat-media/{id}:
+    patch:
+      operationId: reviewPendingChatMedia
+      tags: [safety]
+      summary: Approve or reject a pending chat attachment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewChatMediaInput"
+      responses:
+        "200":
+          description: Attachment review decision saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewChatMediaResponse"
+        "400":
+          description: Invalid review decision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "403":
+          description: Caller is not an authorized safety moderator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "404":
+          description: Attachment is no longer pending or available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+        "409":
+          description: Another moderator already reviewed the attachment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
   /v1/subscriptions/plans:
     get:
       operationId: getSubscriptionPlans
@@ -1353,6 +1561,38 @@ components:
           minLength: 12
           maxLength: 128
       required: [identifier, password]
+    GoogleSignInInput:
+      type: object
+      additionalProperties: false
+      properties:
+        idToken:
+          type: string
+          minLength: 20
+          maxLength: 8192
+        nonce:
+          type: string
+          minLength: 16
+          maxLength: 256
+        profile:
+          $ref: "#/components/schemas/RegisterProfileInput"
+      required: [idToken, nonce]
+    GoogleSignInProfileRequiredResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        needsProfile:
+          type: boolean
+          enum: [true]
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+          maxLength: 50
+        lastName:
+          type: string
+          maxLength: 50
+      required: [needsProfile, email, firstName, lastName]
     RegisterProfileInput:
       type: object
       additionalProperties: false
@@ -1416,7 +1656,9 @@ components:
           anyOf:
             - $ref: "#/components/schemas/Profile"
             - type: "null"
-      required: [token, expiresAt, userId, email, profile]
+        requiresPasswordChange:
+          type: boolean
+      required: [token, expiresAt, userId, email, profile, requiresPasswordChange]
     UploadProfilePhotoBody:
       type: object
       additionalProperties: false
@@ -1632,6 +1874,8 @@ components:
           type: string
           format: uri-reference
           nullable: true
+        is_online:
+          type: boolean
       required:
         - userId
         - username
@@ -1645,19 +1889,20 @@ components:
         - verificationStatus
         - photoId
         - photoUrl
+        - is_online
     ChangePasswordInput:
       type: object
       additionalProperties: false
       properties:
         currentPassword:
           type: string
-          minLength: 12
+          minLength: 1
           maxLength: 128
         newPassword:
           type: string
           minLength: 12
           maxLength: 128
-      required: [currentPassword, newPassword]
+      required: [newPassword]
     ChangePasswordResponse:
       type: object
       additionalProperties: false
@@ -1690,10 +1935,13 @@ components:
           anyOf:
             - $ref: "#/components/schemas/Profile"
             - type: "null"
+        requiresPasswordChange:
+          type: boolean
       required:
         - userId
         - email
         - profile
+        - requiresPasswordChange
     DiscoveryPage:
       type: object
       additionalProperties: false
@@ -1748,6 +1996,8 @@ components:
           type: string
           format: uri-reference
           nullable: true
+        is_online:
+          type: boolean
       required:
         - userId
         - displayName
@@ -1759,6 +2009,7 @@ components:
         - intention
         - verificationStatus
         - photoId
+        - is_online
     DiscoveryPreferencesInput:
       type: object
       additionalProperties: false
@@ -1948,6 +2199,60 @@ components:
           type: string
           format: date-time
       required: [id, status, createdAt]
+    PendingChatMediaPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingChatMediaItem"
+        nextOffset:
+          type: ["integer", "null"]
+      required: [items, nextOffset]
+    PendingChatMediaItem:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        connectionId:
+          type: string
+          format: uuid
+        ownerUserId:
+          type: string
+          format: uuid
+        senderDisplayName:
+          type: string
+        kind:
+          type: string
+          enum: [audio, image, video]
+        sizeBytes:
+          type: integer
+          minimum: 1
+        mime:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, connectionId, ownerUserId, senderDisplayName, kind, sizeBytes, mime, createdAt]
+    ReviewChatMediaInput:
+      type: object
+      additionalProperties: false
+      properties:
+        moderationStatus:
+          type: string
+          enum: [approved, rejected]
+      required: [moderationStatus]
+    ReviewChatMediaResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        moderationStatus:
+          type: string
+          enum: [approved, rejected]
+      required: [moderationStatus]
     SwipeInput:
       type: object
       additionalProperties: false
@@ -2136,10 +2441,14 @@ components:
         clientMessageId:
           type: string
           format: uuid
+        acceptedMediaTerms:
+          type: boolean
+          enum: [true]
+          description: Explicit confirmation that the sender accepted the chat media rules
         file:
           type: string
           format: binary
-      required: [connectionId, clientMessageId, file]
+      required: [connectionId, clientMessageId, acceptedMediaTerms, file]
     ChatMedia:
       type: object
       additionalProperties: false

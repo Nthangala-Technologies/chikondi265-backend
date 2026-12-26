@@ -11,4 +11,5 @@ export interface CurrentUserResponse {
   userId: string;
   email: string | null;
   profile: Profile | null;
+  requiresPasswordChange: boolean;
 }

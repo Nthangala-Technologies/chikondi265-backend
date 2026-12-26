@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createSessionToken,
+  generateTemporaryPassword,
   hashPassword,
   hashSessionToken,
   normalizeEmail,
@@ -32,6 +33,14 @@ test("creates opaque revocable session tokens and hashes them for storage", () =
   assert.equal(hashSessionToken(token), hashSessionToken(token));
   assert.notEqual(hashSessionToken(token), token);
   assert.notEqual(hashSessionToken(token), hashSessionToken(createSessionToken()));
+});
+
+test("temporary passwords use a readable 10–12 character alphabet", () => {
+  const password = generateTemporaryPassword();
+  assert.match(password, /^[A-HJ-NP-Za-km-np-z2-9]{12}$/);
+  assert.doesNotMatch(password, /[IOlo01]/);
+  assert.throws(() => generateTemporaryPassword(9), RangeError);
+  assert.throws(() => generateTemporaryPassword(13), RangeError);
 });
 
 test("hashes passwords with Argon2id and rejects incorrect passwords", async () => {

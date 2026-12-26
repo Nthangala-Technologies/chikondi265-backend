@@ -11,7 +11,7 @@ import { classifyMedia, defaultQuotaBytes, maximumFileBytes, probeDuration } fro
 import { readMultipartMedia } from "../src/modules/chat-media/multipart.ts";
 import { removeChatMediaObject, writeChatMedia } from "../src/modules/chat-media/storage.ts";
 
-function multipart(bytes, mime = "image/jpeg") {
+function multipart(bytes, mime = "image/jpeg", acceptedMediaTerms = "true") {
   const boundary = "test-chat-media";
   const request = new PassThrough();
   request.headers = { "content-type": `multipart/form-data; boundary=${boundary}` };
@@ -19,6 +19,9 @@ function multipart(bytes, mime = "image/jpeg") {
   const field = (name, value) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
   request.write(field("connectionId", "test-connection"));
   request.write(field("clientMessageId", "test-message"));
+  if (acceptedMediaTerms !== null) {
+    request.write(field("acceptedMediaTerms", acceptedMediaTerms));
+  }
   request.write(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.bin"\r\nContent-Type: ${mime}\r\n\r\n`);
   request.write(bytes);
   request.end(`\r\n--${boundary}--\r\n`);
@@ -30,8 +33,23 @@ test("reads a multipart attachment without trusting a file extension", async () 
   const upload = await multipart(bytes);
   assert.equal(upload.connectionId, "test-connection");
   assert.equal(upload.clientMessageId, "test-message");
+  assert.equal(upload.acceptedMediaTerms, true);
   assert.deepEqual(upload.bytes, bytes);
   assert.equal(classifyMedia(upload.bytes, upload.mime).kind, "image");
+});
+
+test("requires explicit acceptance of chat media rules before upload", async () => {
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  await assert.rejects(multipart(bytes, "image/jpeg", null), {
+    statusCode: 400,
+    code: "BAD_REQUEST",
+    message: "Send one file, both message IDs, and accept the chat media rules.",
+  });
+  await assert.rejects(multipart(bytes, "image/jpeg", "false"), {
+    statusCode: 400,
+    code: "BAD_REQUEST",
+  });
+  assert.equal((await multipart(bytes, "image/jpeg", "true")).acceptedMediaTerms, true);
 });
 
 test("rejects mismatched file types and enforces per-kind and multipart limits", async () => {

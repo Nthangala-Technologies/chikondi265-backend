@@ -7,6 +7,8 @@ type ResolvedSession = {
   userId: string;
   status: string;
   deletedAt: Date | null;
+  mustChangePassword?: boolean;
+  tempPasswordExpiresAt?: Date | null;
 };
 
 export interface AuthSessionProvider {
@@ -38,7 +40,13 @@ export function createRequireUser(
       }
 
       const tokenHash = hashSessionToken(token);
-      const session = await sessionProvider.resolveSession(tokenHash);
+      const cached = res.locals.authSession as
+        | (ResolvedSession & { tokenHash: string })
+        | undefined;
+      const session =
+        cached?.tokenHash === tokenHash
+          ? cached
+          : await sessionProvider.resolveSession(tokenHash);
       if (!session) {
         next(
           new ApiError(
@@ -57,6 +65,7 @@ export function createRequireUser(
 
       res.locals.userId = session.userId;
       res.locals.authSessionTokenHash = tokenHash;
+      res.locals.requiresPasswordChange = session.mustChangePassword === true;
       next();
     } catch (error) {
       next(error);

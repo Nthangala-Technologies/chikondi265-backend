@@ -10,6 +10,7 @@ import {
 import { isAllowedCorsOrigin } from "./lib/config";
 import { logger } from "./lib/logger";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
+import { requirePasswordChange } from "./middleware/require-password-change";
 import { profilePhotoUploadDirectory } from "./modules/profiles/photo-upload";
 
 const app: Express = express();
@@ -82,6 +83,7 @@ app.use(
     },
   }),
 );
+app.use("/api", requirePasswordChange);
 app.use("/api", router);
 app.use(notFoundHandler);
 app.use(errorHandler);

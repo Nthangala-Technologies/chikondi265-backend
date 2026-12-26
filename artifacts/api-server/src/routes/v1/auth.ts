@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { rateLimit } from "express-rate-limit";
 import {
+  GoogleSignInBody,
   LoginAccountBody,
   RegisterAccountBody,
 } from "@workspace/api-zod";
@@ -10,7 +11,9 @@ import {
   loginAccount,
   registerAccount,
   revokeSession,
+  signInWithGoogleIdentity,
 } from "../../modules/auth/service";
+import { verifyGoogleIdToken } from "../../modules/auth/google-identity";
 
 const router: IRouter = Router();
 
@@ -114,6 +117,31 @@ router.post("/auth/login", authRateLimit, async (req, res, next) => {
 
   try {
     res.json(await loginAccount(parsed.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/auth/google", authRateLimit, async (req, res, next) => {
+  const parsed = GoogleSignInBody.safeParse(req.body);
+  if (!parsed.success) {
+    next(
+      new ApiError(
+        400,
+        "BAD_REQUEST",
+        "Google sign-in details are invalid.",
+        collectFieldErrors(parsed.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    const identity = await verifyGoogleIdToken(
+      parsed.data.idToken,
+      parsed.data.nonce,
+    );
+    res.json(await signInWithGoogleIdentity(identity, parsed.data.profile));
   } catch (error) {
     next(error);
   }
