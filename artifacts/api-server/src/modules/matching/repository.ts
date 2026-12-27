@@ -46,6 +46,14 @@ import { isOnlineAt } from "../presence/policy";
 
 type MatchingExecutor = Pick<typeof db, "select">;
 
+export type SwipeRejection =
+  | { rule: "viewer_gender_not_set" }
+  | {
+      rule: "own_rules";
+      failed: Array<"gender" | "age" | "intention" | "district" | "interests">;
+    }
+  | { rule: "their_rules" };
+
 export interface PublicProfile {
   userId: string;
   displayName: string;
@@ -163,50 +171,127 @@ export async function getMatchingViewer(
   };
 }
 
-function candidateEligibility(viewer: MatchingViewer) {
+// Interests are free text, so compare lower-cased words rather than whole
+// strings. Very short words and fillers are ignored.
+function interestTokens(values: SQL | typeof profilesTable.interests) {
+  return sql`array(
+    select token
+    from regexp_split_to_table(
+      lower(array_to_string(coalesce(${values}, '{}'::text[]), ' ')),
+      '[^[:alnum:]]+'
+    ) as token
+    where length(token) >= 3 and token not in ('and', 'the', 'for')
+  )`;
+}
+
+// A list with no usable words counts as no interest preference.
+function interestsMatch(
+  preferred: SQL | typeof profilesTable.interests,
+  actual: SQL | typeof profilesTable.interests,
+) {
+  return sql`(
+    cardinality(${interestTokens(preferred)}) = 0
+    or ${interestTokens(preferred)} && ${interestTokens(actual)}
+  )`;
+}
+
+// Eligibility rules are named so a rejected like can say which side failed.
+function candidateRules(viewer: MatchingViewer) {
   const candidateAge = profileAge(profilesTable.birthDate);
   const expectedGender = oppositeDiscoveryGender(viewer.profile.gender);
+  const rule = (...conditions: Array<SQL | undefined>) =>
+    and(...conditions) ?? sql`true`;
 
-  return [
-    expectedGender
-      ? or(
-          eq(profilesTable.gender, expectedGender),
-          isNull(profilesTable.gender),
-          eq(profilesTable.gender, "unspecified"),
+  return {
+    available: rule(
+      eq(usersTable.status, "active"),
+      isNull(usersTable.deletedAt),
+      eq(profilesTable.visibilityStatus, "active"),
+      gte(candidateAge, 18),
+    ),
+    gender: expectedGender
+      ? rule(
+          or(
+            eq(profilesTable.gender, expectedGender),
+            isNull(profilesTable.gender),
+            eq(profilesTable.gender, "unspecified"),
+          ),
         )
       : sql`false`,
-    eq(usersTable.status, "active"),
-    isNull(usersTable.deletedAt),
-    eq(profilesTable.visibilityStatus, "active"),
-    gte(candidateAge, 18),
-    gte(candidateAge, viewer.preferences.ageMin),
-    sql`${candidateAge} <= ${viewer.preferences.ageMax}`,
-    sql`coalesce(${userPreferencesTable.ageMin}, 18) <= ${viewer.age}`,
-    sql`coalesce(${userPreferencesTable.ageMax}, 99) >= ${viewer.age}`,
-    viewer.preferences.intentions.length > 0
-      ? inArray(profilesTable.intention, viewer.preferences.intentions)
-      : undefined,
-    or(
-      sql`cardinality(coalesce(${userPreferencesTable.intentions}, '{}'::text[])) = 0`,
-      sql`${viewer.profile.intention} = ANY(coalesce(${userPreferencesTable.intentions}, '{}'::text[]))`,
+    age: rule(
+      gte(candidateAge, viewer.preferences.ageMin),
+      sql`${candidateAge} <= ${viewer.preferences.ageMax}`,
     ),
-    viewer.preferences.cities.length > 0
-      ? inArray(profilesTable.city, viewer.preferences.cities)
-      : undefined,
-    or(
-      sql`cardinality(coalesce(${userPreferencesTable.cities}, '{}'::text[])) = 0`,
-      sql`${viewer.profile.city} = ANY(coalesce(${userPreferencesTable.cities}, '{}'::text[]))`,
+    intention: rule(
+      viewer.preferences.intentions.length > 0
+        ? inArray(profilesTable.intention, viewer.preferences.intentions)
+        : undefined,
     ),
-    viewer.preferences.interests.length > 0
-      ? sql`${profilesTable.interests} && ${textArrayParam(viewer.preferences.interests)}`
-      : undefined,
-    or(
-      sql`cardinality(coalesce(${userPreferencesTable.interests}, '{}'::text[])) = 0`,
-      viewer.profile.interests.length > 0
-        ? sql`${textArrayParam(viewer.profile.interests)} && coalesce(${userPreferencesTable.interests}, '{}'::text[])`
-        : sql`false`,
+    district: rule(
+      viewer.preferences.cities.length > 0
+        ? inArray(profilesTable.city, viewer.preferences.cities)
+        : undefined,
     ),
-  ];
+    interests: interestsMatch(
+      textArrayParam(viewer.preferences.interests),
+      profilesTable.interests,
+    ),
+    theirRules: rule(
+      sql`coalesce(${userPreferencesTable.ageMin}, 18) <= ${viewer.age}`,
+      sql`coalesce(${userPreferencesTable.ageMax}, 99) >= ${viewer.age}`,
+      or(
+        sql`cardinality(coalesce(${userPreferencesTable.intentions}, '{}'::text[])) = 0`,
+        sql`${viewer.profile.intention} = ANY(coalesce(${userPreferencesTable.intentions}, '{}'::text[]))`,
+      ),
+      or(
+        sql`cardinality(coalesce(${userPreferencesTable.cities}, '{}'::text[])) = 0`,
+        sql`${viewer.profile.city} = ANY(coalesce(${userPreferencesTable.cities}, '{}'::text[]))`,
+      ),
+      interestsMatch(
+        sql`${userPreferencesTable.interests}`,
+        textArrayParam(viewer.profile.interests),
+      ),
+    ),
+  };
+}
+
+function candidateEligibility(viewer: MatchingViewer) {
+  return Object.values(candidateRules(viewer));
+}
+
+async function explainRejectedSwipe(
+  executor: MatchingExecutor,
+  viewer: MatchingViewer,
+  targetUserId: string,
+): Promise<SwipeRejection | null> {
+  const rules = candidateRules(viewer);
+  const passes = (condition: SQL) => sql<boolean>`coalesce(${condition}, false)`;
+  const [row] = await executor
+    .select({
+      available: passes(rules.available),
+      gender: passes(rules.gender),
+      age: passes(rules.age),
+      intention: passes(rules.intention),
+      district: passes(rules.district),
+      interests: passes(rules.interests),
+      theirRules: passes(rules.theirRules),
+    })
+    .from(profilesTable)
+    .innerJoin(usersTable, eq(usersTable.id, profilesTable.userId))
+    .leftJoin(
+      userPreferencesTable,
+      eq(userPreferencesTable.userId, profilesTable.userId),
+    )
+    .where(eq(profilesTable.userId, targetUserId))
+    .limit(1);
+  if (!row?.available) return null;
+  if (!oppositeDiscoveryGender(viewer.profile.gender)) {
+    return { rule: "viewer_gender_not_set" };
+  }
+  const own = (["gender", "age", "intention", "district", "interests"] as const)
+    .filter((name) => !row[name]);
+  if (own.length > 0) return { rule: "own_rules", failed: own };
+  return row.theirRules ? null : { rule: "their_rules" };
 }
 
 function notBlockedEitherWay(
@@ -595,6 +680,7 @@ export async function recordSwipe(
   action: "like" | "pass" | "super",
 ): Promise<
   | { error: "viewer_ineligible" | "target_unavailable" }
+  | { error: "outside_rules"; rejection: SwipeRejection }
   | { targetUserId: string; action: "like" | "pass" | "super"; matched: boolean; connectionId: string | null }
 > {
   return db.transaction(async (tx) => {
@@ -626,8 +712,15 @@ export async function recordSwipe(
         ),
       )
       .limit(1);
-    if (!target || (await isBlocked(tx, actorUserId, targetUserId))) {
+    // A block is checked first so the explanation can never reveal it.
+    if (await isBlocked(tx, actorUserId, targetUserId)) {
       return { error: "target_unavailable" };
+    }
+    if (!target) {
+      const rejection = await explainRejectedSwipe(tx, viewer, targetUserId);
+      return rejection
+        ? { error: "outside_rules", rejection }
+        : { error: "target_unavailable" };
     }
 
     await tx

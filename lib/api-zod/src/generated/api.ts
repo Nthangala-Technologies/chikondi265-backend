@@ -640,6 +640,7 @@ export const SearchUsersResponse = zod.object({
 
 
 /**
+ * A 409 response carries a member-readable message saying why the profile is outside the Discover rules.
  * @summary Record a swipe and create a mutual connection when applicable
  */
 export const RecordSwipeBody = zod.object({

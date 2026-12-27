@@ -615,6 +615,7 @@ paths:
       operationId: recordSwipe
       tags: [matching]
       summary: Record a swipe and create a mutual connection when applicable
+      description: A 409 response carries a member-readable message saying why the profile is outside the Discover rules.
       security:
         - bearerAuth: []
       requestBody:

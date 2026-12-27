@@ -11,7 +11,10 @@ import {
   userPreferencesTable,
   usersTable,
 } from "@workspace/db";
-import { getDiscovery } from "../src/modules/matching/service.ts";
+import {
+  getDiscovery,
+  recordUserSwipe,
+} from "../src/modules/matching/service.ts";
 
 const integrationEnabled =
   process.env.RUN_DISCOVERY_INTEGRATION_TESTS === "1";
@@ -113,7 +116,10 @@ test(
     const nullGenderViewer = addUser("null-gender-viewer", null, "Viewer");
 
     const femalePool = {
-      plainMale: addUser("plain-male", "male", femalePoolCity),
+      // Matches the viewer's "gold" preference by word, ignoring case.
+      plainMale: addUser("plain-male", "male", femalePoolCity, {
+        interests: ["GOLD, music"],
+      }),
       reciprocalMale: addUser(
         "reciprocal-male",
         "male",
@@ -384,6 +390,16 @@ test(
           reason: "GENDER_NOT_SET",
         });
       }
+
+      const rejects = (actor, target, statusCode, message) =>
+        assert.rejects(
+          recordUserSwipe(actor.userId, target.userId, "like"),
+          (error) => error.statusCode === statusCode && message.test(error.message),
+        );
+      await rejects(femaleViewer, femaleViewerSecond, 409, /gender.*district/);
+      await rejects(nullGenderViewer, femalePool.plainMale, 409, /Choose Female or Male/);
+      await rejects(femaleViewer, femalePool.viewerBlockedMale, 404, /not available/);
+      await rejects(femaleViewer, femalePool.blockerMale, 404, /not available/);
 
       const femaleRefill = await getDiscovery(
         femaleViewer.userId,
