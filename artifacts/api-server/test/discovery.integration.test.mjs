@@ -13,14 +13,20 @@ import {
 } from "@workspace/db";
 import {
   getDiscovery,
+  getIncomingLikes,
+  getUserConnections,
   recordUserSwipe,
 } from "../src/modules/matching/service.ts";
+import {
+  countNewIncomingLikes,
+  findSearchProfiles,
+} from "../src/modules/matching/repository.ts";
 
 const integrationEnabled =
   process.env.RUN_DISCOVERY_INTEGRATION_TESTS === "1";
 
 test(
-  "discovery enforces gender, reciprocal preferences, swipes, connections, and blocks",
+  "public profile lists exclude unset gender and discovery retains its rules",
   { skip: !integrationEnabled },
   async () => {
     const databaseResult = await db.execute(sql`SELECT current_database() AS name`);
@@ -325,12 +331,23 @@ test(
           ? [first.userId, second.userId]
           : [second.userId, first.userId];
       const [lowId, highId] = orderedPair(femaleViewer, femalePool.connectedMale);
+      const [nullGenderLowId, nullGenderHighId] = orderedPair(
+        femaleViewer,
+        femalePool.nullGender,
+      );
 
-      await db.insert(connectionsTable).values({
-        userLowId: lowId,
-        userHighId: highId,
-        status: "matched",
-      });
+      await db.insert(connectionsTable).values([
+        {
+          userLowId: lowId,
+          userHighId: highId,
+          status: "matched",
+        },
+        {
+          userLowId: nullGenderLowId,
+          userHighId: nullGenderHighId,
+          status: "chat_enabled",
+        },
+      ]);
       await db.insert(blocksTable).values([
         {
           blockerUserId: femaleViewer.userId,
@@ -350,14 +367,10 @@ test(
       const femaleExpected = [
         femalePool.plainMale.userId,
         femalePool.reciprocalMale.userId,
-        femalePool.nullGender.userId,
-        femalePool.unspecified.userId,
       ].sort();
       const maleExpected = [
         malePool.plainFemale.userId,
         malePool.reciprocalFemale.userId,
-        malePool.nullGender.userId,
-        malePool.unspecified.userId,
       ].sort();
 
       const itemsFor = async (viewer) =>
@@ -382,6 +395,52 @@ test(
         sortedIds(await itemsFor(maleViewerSecond)),
         maleExpected,
       );
+
+      const searchResults = await findSearchProfiles(
+        femaleViewer.userId,
+        "female-pool-",
+      );
+      assert.equal(
+        searchResults.some(
+          (profile) =>
+            profile.userId === femalePool.nullGender.userId ||
+            profile.userId === femalePool.unspecified.userId,
+        ),
+        false,
+      );
+
+      await db.insert(swipesTable).values([
+        {
+          actorUserId: femalePool.nullGender.userId,
+          targetUserId: femaleViewer.userId,
+          action: "like",
+        },
+        {
+          actorUserId: femalePool.unspecified.userId,
+          targetUserId: femaleViewer.userId,
+          action: "like",
+        },
+        {
+          actorUserId: femalePool.plainMale.userId,
+          targetUserId: femaleViewer.userId,
+          action: "like",
+        },
+      ]);
+      const incomingLikes = await getIncomingLikes(femaleViewer.userId);
+      assert.deepEqual(
+        incomingLikes.map((like) => like.profile.userId),
+        [femalePool.plainMale.userId],
+      );
+      assert.equal(await countNewIncomingLikes(femaleViewer.userId, null), 1);
+
+      const existingMissingGenderChat = (await getUserConnections(
+        femaleViewer.userId,
+      )).find(
+        (connection) =>
+          connection.otherProfile.userId === femalePool.nullGender.userId,
+      );
+      assert.ok(existingMissingGenderChat);
+      assert.equal(existingMissingGenderChat.isChatEligible, true);
 
       for (const viewer of [unspecifiedViewer, nullGenderViewer]) {
         assert.deepEqual(await getDiscovery(viewer.userId, 50), {

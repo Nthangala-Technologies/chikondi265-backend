@@ -6,7 +6,13 @@ export default function TabLayout() {
   return (
     <Tabs
       tabBar={(props) => <AnimatedTabBar {...props} />}
-      screenOptions={{ animation: 'fade', headerShown: false, tabBarHideOnKeyboard: true, tabBarStyle: { position: 'absolute' } }}
+      screenOptions={{
+        animation: 'fade',
+        headerShown: false,
+        sceneStyle: { backgroundColor: 'transparent' },
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: { position: 'absolute' },
+      }}
     >
       <Tabs.Screen name="index" options={{ title: 'Discover' }} />
       <Tabs.Screen name="likes" options={{ title: 'Likes' }} />

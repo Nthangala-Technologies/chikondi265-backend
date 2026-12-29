@@ -75,12 +75,7 @@ export function isCompatibleDiscoveryGender(
   candidateGender: string | null,
 ): boolean {
   const expectedGender = oppositeDiscoveryGender(viewerGender);
-  return (
-    expectedGender !== null &&
-    (candidateGender === expectedGender ||
-      candidateGender === null ||
-      candidateGender === "unspecified")
-  );
+  return expectedGender !== null && candidateGender === expectedGender;
 }
 
 export function isEligibleViewer(

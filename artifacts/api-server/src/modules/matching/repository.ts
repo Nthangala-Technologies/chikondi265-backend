@@ -210,13 +210,7 @@ function candidateRules(viewer: MatchingViewer) {
       gte(candidateAge, 18),
     ),
     gender: expectedGender
-      ? rule(
-          or(
-            eq(profilesTable.gender, expectedGender),
-            isNull(profilesTable.gender),
-            eq(profilesTable.gender, "unspecified"),
-          ),
-        )
+      ? eq(profilesTable.gender, expectedGender)
       : sql`false`,
     age: rule(
       gte(candidateAge, viewer.preferences.ageMin),
@@ -435,6 +429,7 @@ export async function findSearchProfiles(
         eq(usersTable.status, "active"),
         isNull(usersTable.deletedAt),
         eq(profilesTable.visibilityStatus, "active"),
+        inArray(profilesTable.gender, ["male", "female"]),
         gte(profileAge(profilesTable.birthDate), 18),
         ne(profilesTable.userId, viewerId),
         or(
@@ -466,6 +461,7 @@ function incomingLikeFilters(
     eq(usersTable.status, "active"),
     isNull(usersTable.deletedAt),
     eq(profilesTable.visibilityStatus, "active"),
+    inArray(profilesTable.gender, ["male", "female"]),
     gte(profileAge(profilesTable.birthDate), 18),
     notAlreadySwiped(userId, executor),
     notAlreadyConnected(userId, executor),

@@ -11,8 +11,11 @@ import {
   loginAccount,
   registerAccount,
   revokeSession,
+  completeGoogleRegistration,
+  createGoogleRegistrationChallenge,
   signInWithGoogleIdentity,
 } from "../../modules/auth/service";
+import { exchangeGoogleServerAuthCode } from "../../modules/auth/google-auth-code";
 import { verifyGoogleIdToken } from "../../modules/auth/google-identity";
 
 const router: IRouter = Router();
@@ -123,6 +126,23 @@ router.post("/auth/login", authRateLimit, async (req, res, next) => {
 });
 
 router.post("/auth/google", authRateLimit, async (req, res, next) => {
+  if (
+    req.body &&
+    typeof req.body === "object" &&
+    !Array.isArray(req.body) &&
+    "serverAuthCode" in req.body &&
+    Object.keys(req.body).some((key) => key !== "serverAuthCode")
+  ) {
+    next(
+      new ApiError(
+        400,
+        "BAD_REQUEST",
+        "Google server authorization codes must be exchanged before profile completion.",
+      ),
+    );
+    return;
+  }
+
   const parsed = GoogleSignInBody.safeParse(req.body);
   if (!parsed.success) {
     next(
@@ -137,11 +157,37 @@ router.post("/auth/google", authRateLimit, async (req, res, next) => {
   }
 
   try {
-    const identity = await verifyGoogleIdToken(
-      parsed.data.idToken,
-      parsed.data.nonce,
+    const input = parsed.data;
+    if ("registrationToken" in input) {
+      res.json(
+        await completeGoogleRegistration(
+          input.registrationToken,
+          input.profile,
+        ),
+      );
+      return;
+    }
+
+    let identity;
+    if ("serverAuthCode" in input) {
+      const idToken = await exchangeGoogleServerAuthCode(input.serverAuthCode);
+      identity = await verifyGoogleIdToken(idToken, null, {
+        audiences: [process.env.GOOGLE_OAUTH_WEB_CLIENT_ID?.trim() ?? ""],
+      });
+    } else {
+      identity = await verifyGoogleIdToken(input.idToken, input.nonce);
+    }
+
+    const result = await signInWithGoogleIdentity(
+      identity,
+      "serverAuthCode" in input ? undefined : input.profile,
     );
-    res.json(await signInWithGoogleIdentity(identity, parsed.data.profile));
+    if ("needsProfile" in result && "serverAuthCode" in input) {
+      const registrationToken = await createGoogleRegistrationChallenge(identity);
+      res.json({ ...result, registrationToken });
+      return;
+    }
+    res.json(result);
   } catch (error) {
     next(error);
   }

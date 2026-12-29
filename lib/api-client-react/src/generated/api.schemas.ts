@@ -6,6 +6,18 @@
  * OpenAPI spec version: 0.1.0
  */
 /**
+ * @nullable
+ */
+export type RegisterProfileInputGender = typeof RegisterProfileInputGender[keyof typeof RegisterProfileInputGender] | null;
+
+
+export const RegisterProfileInputGender = {
+  male: 'male',
+  female: 'female',
+  unspecified: 'unspecified',
+} as const;
+
+/**
  * @minLength 1
  * @maxLength 40
  */
@@ -35,6 +47,8 @@ export interface RegisterProfileInput {
      */
   lastName: string;
   birthDate: string;
+  /** @nullable */
+  gender?: RegisterProfileInputGender;
   /**
      * @minLength 1
      * @maxLength 80
@@ -78,11 +92,64 @@ export interface LoginAccountInput {
      */
   identifier: string;
   /**
-     * @minLength 12
+     * @minLength 8
      * @maxLength 128
      */
   password: string;
 }
+
+export type GoogleSignInInput = {
+  /**
+     * @minLength 20
+     * @maxLength 8192
+     */
+  idToken: string;
+  /**
+     * @minLength 16
+     * @maxLength 256
+     */
+  nonce: string;
+  profile?: RegisterProfileInput;
+} | {
+  /**
+     * @minLength 20
+     * @maxLength 8192
+     */
+  serverAuthCode: string;
+} | {
+  /**
+     * @minLength 32
+     * @maxLength 128
+     */
+  registrationToken: string;
+  profile: RegisterProfileInput;
+};
+
+export interface GoogleSignInProfileRequiredResponse {
+  needsProfile: true;
+  email: string;
+  /** @maxLength 50 */
+  firstName: string;
+  /** @maxLength 50 */
+  lastName: string;
+  /**
+     * @minLength 32
+     * @maxLength 128
+     */
+  registrationToken?: string;
+}
+
+/**
+ * @nullable
+ */
+export type ProfileGender = typeof ProfileGender[keyof typeof ProfileGender] | null;
+
+
+export const ProfileGender = {
+  male: 'male',
+  female: 'female',
+  unspecified: 'unspecified',
+} as const;
 
 export type ProfileIntention = typeof ProfileIntention[keyof typeof ProfileIntention];
 
@@ -114,6 +181,8 @@ export interface Profile {
   username: string | null;
   displayName: string;
   birthDate: string;
+  /** @nullable */
+  gender: ProfileGender;
   city: string;
   countryCode: string;
   bio: string;
@@ -121,6 +190,7 @@ export interface Profile {
   intention: ProfileIntention;
   visibilityStatus: string;
   verificationStatus: string;
+  hasPhoto: boolean;
   photoId: ProfilePhotoId;
   /** @nullable */
   photoUrl?: string | null;
@@ -135,6 +205,7 @@ export interface AuthSessionResponse {
   /** @nullable */
   email: string | null;
   profile: Profile | null;
+  requiresPasswordChange: boolean;
 }
 
 export type UploadProfilePhotoBodyMimeType = typeof UploadProfilePhotoBodyMimeType[keyof typeof UploadProfilePhotoBodyMimeType];
@@ -170,6 +241,28 @@ export interface UploadProfilePhotoResponse {
 export interface HealthStatus {
   status: string;
 }
+
+export interface AppVersionResponse {
+  /** @pattern ^[0-9]+\.[0-9]+\.[0-9]+$ */
+  latestVersion: string;
+  /** @pattern ^[0-9]+\.[0-9]+\.[0-9]+$ */
+  minSupportedVersion: string;
+  /** HTTPS update URL, or an empty string until a release is configured. */
+  downloadUrl: string;
+  forceUpdate: boolean;
+}
+
+/**
+ * @nullable
+ */
+export type ProfileInputGender = typeof ProfileInputGender[keyof typeof ProfileInputGender] | null;
+
+
+export const ProfileInputGender = {
+  male: 'male',
+  female: 'female',
+  unspecified: 'unspecified',
+} as const;
 
 /**
  * @minLength 1
@@ -212,6 +305,8 @@ export interface ProfileInput {
      */
   displayName: string;
   birthDate: string;
+  /** @nullable */
+  gender?: ProfileInputGender;
   /**
      * @minLength 1
      * @maxLength 80
@@ -285,6 +380,7 @@ export interface SearchUserProfile {
   photoId: SearchUserProfilePhotoId;
   /** @nullable */
   photoUrl: string | null;
+  is_online: boolean;
 }
 
 export interface UserSearchResults {
@@ -294,12 +390,12 @@ export interface UserSearchResults {
 
 export interface ChangePasswordInput {
   /**
-     * @minLength 12
+     * @minLength 1
      * @maxLength 128
      */
-  currentPassword: string;
+  currentPassword?: string;
   /**
-     * @minLength 12
+     * @minLength 8
      * @maxLength 128
      */
   newPassword: string;
@@ -317,7 +413,18 @@ export interface CurrentUserResponse {
   userId: string;
   email: string | null;
   profile: Profile | null;
+  requiresPasswordChange: boolean;
 }
+
+/**
+ * Present when the viewer gender is null or unspecified.
+ */
+export type DiscoveryPageReason = typeof DiscoveryPageReason[keyof typeof DiscoveryPageReason];
+
+
+export const DiscoveryPageReason = {
+  GENDER_NOT_SET: 'GENDER_NOT_SET',
+} as const;
 
 export type PublicProfileIntention = typeof PublicProfileIntention[keyof typeof PublicProfileIntention];
 
@@ -367,12 +474,18 @@ export interface PublicProfile {
   photoId: PublicProfilePhotoId;
   /** @nullable */
   photoUrl?: string | null;
+  is_online: boolean;
 }
 
+/**
+ * Eligible opposite-gender profiles, or an empty page when the viewer must set a discovery gender.
+ */
 export interface DiscoveryPage {
   items: PublicProfile[];
   /** @nullable */
   nextCursor: string | null;
+  /** Present when the viewer gender is null or unspecified. */
+  reason?: DiscoveryPageReason;
 }
 
 /**
@@ -438,11 +551,37 @@ export const IncomingLikeAction = {
 export interface IncomingLike {
   action: IncomingLikeAction;
   createdAt: string;
+  isNew: boolean;
   profile: PublicProfile;
 }
 
 export interface IncomingLikesResponse {
   items: IncomingLike[];
+}
+
+export interface UnreadCountsResponse {
+  /** @minimum 0 */
+  likes: number;
+  /** @minimum 0 */
+  matches: number;
+  /** @minimum 0 */
+  messages: number;
+}
+
+export type MarkUnreadSeenInputCategory = typeof MarkUnreadSeenInputCategory[keyof typeof MarkUnreadSeenInputCategory];
+
+
+export const MarkUnreadSeenInputCategory = {
+  likes: 'likes',
+  matches: 'matches',
+} as const;
+
+export interface MarkUnreadSeenInput {
+  category: MarkUnreadSeenInputCategory;
+}
+
+export interface MarkUnreadSeenResponse {
+  changed: true;
 }
 
 export type NotificationKind = typeof NotificationKind[keyof typeof NotificationKind];
@@ -514,6 +653,57 @@ export interface SafetyReportResult {
   createdAt: string;
 }
 
+export type PendingChatMediaItemKind = typeof PendingChatMediaItemKind[keyof typeof PendingChatMediaItemKind];
+
+
+export const PendingChatMediaItemKind = {
+  audio: 'audio',
+  image: 'image',
+  video: 'video',
+} as const;
+
+export interface PendingChatMediaItem {
+  id: string;
+  connectionId: string;
+  ownerUserId: string;
+  senderDisplayName: string;
+  kind: PendingChatMediaItemKind;
+  /** @minimum 1 */
+  sizeBytes: number;
+  mime: string;
+  createdAt: string;
+}
+
+export interface PendingChatMediaPage {
+  items: PendingChatMediaItem[];
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export type ReviewChatMediaInputModerationStatus = typeof ReviewChatMediaInputModerationStatus[keyof typeof ReviewChatMediaInputModerationStatus];
+
+
+export const ReviewChatMediaInputModerationStatus = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface ReviewChatMediaInput {
+  moderationStatus: ReviewChatMediaInputModerationStatus;
+}
+
+export type ReviewChatMediaResponseModerationStatus = typeof ReviewChatMediaResponseModerationStatus[keyof typeof ReviewChatMediaResponseModerationStatus];
+
+
+export const ReviewChatMediaResponseModerationStatus = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface ReviewChatMediaResponse {
+  moderationStatus: ReviewChatMediaResponseModerationStatus;
+}
+
 export type SwipeInputAction = typeof SwipeInputAction[keyof typeof SwipeInputAction];
 
 
@@ -554,6 +744,15 @@ export const ConnectionStatus = {
   closed: 'closed',
 } as const;
 
+export type ConnectionChatAccess = typeof ConnectionChatAccess[keyof typeof ConnectionChatAccess];
+
+
+export const ConnectionChatAccess = {
+  available: 'available',
+  subscription_required: 'subscription_required',
+  unavailable: 'unavailable',
+} as const;
+
 export interface ConnectionMessagePreview {
   body: string;
   senderUserId: string;
@@ -564,10 +763,81 @@ export interface Connection {
   id: string;
   status: ConnectionStatus;
   matchedAt: string;
-  /** @nullable */
+  isNew: boolean;
+  /**
+     * Active subscription start, for older clients; not a per-chat payment
+     * @nullable
+     */
   chatEnabledAt: string | null;
+  chatAccess: ConnectionChatAccess;
+  /** @nullable */
+  chatAccessExpiresAt: string | null;
   otherProfile: PublicProfile | null;
   lastMessage: ConnectionMessagePreview | null;
+}
+
+export type SubscriptionPlanPlan = typeof SubscriptionPlanPlan[keyof typeof SubscriptionPlanPlan];
+
+
+export const SubscriptionPlanPlan = {
+  daily: 'daily',
+  weekly: 'weekly',
+  monthly: 'monthly',
+} as const;
+
+export interface SubscriptionPlan {
+  plan: SubscriptionPlanPlan;
+  /** @minimum 1 */
+  amountMwk: number;
+}
+
+export interface SubscriptionPlansResponse {
+  items: SubscriptionPlan[];
+  /** @nullable */
+  activeUntil: string | null;
+}
+
+export type SubscriptionCheckoutInputPlan = typeof SubscriptionCheckoutInputPlan[keyof typeof SubscriptionCheckoutInputPlan];
+
+
+export const SubscriptionCheckoutInputPlan = {
+  daily: 'daily',
+  weekly: 'weekly',
+  monthly: 'monthly',
+} as const;
+
+export interface SubscriptionCheckoutInput {
+  plan: SubscriptionCheckoutInputPlan;
+  /** @minimum 1 */
+  amountMwk: number;
+  /**
+     * @minLength 16
+     * @maxLength 160
+     */
+  idempotencyKey: string;
+}
+
+export interface SubscriptionCheckoutResponse {
+  checkoutUrl: string;
+  txRef: string;
+  paymentAttemptId: string;
+  /** @minimum 1 */
+  amountMwk: number;
+}
+
+export type SubscriptionPaymentVerificationResponseStatus = typeof SubscriptionPaymentVerificationResponseStatus[keyof typeof SubscriptionPaymentVerificationResponseStatus];
+
+
+export const SubscriptionPaymentVerificationResponseStatus = {
+  pending: 'pending',
+  succeeded: 'succeeded',
+  failed: 'failed',
+} as const;
+
+export interface SubscriptionPaymentVerificationResponse {
+  status: SubscriptionPaymentVerificationResponseStatus;
+  /** @nullable */
+  activeUntil: string | null;
 }
 
 export interface CreateConnectionMessageInput {
@@ -603,12 +873,52 @@ export interface MessageActionResponse {
   changed: true;
 }
 
+export interface ChatMediaUploadInput {
+  connectionId: string;
+  clientMessageId: string;
+  /** Explicit confirmation that the sender accepted the chat media rules */
+  acceptedMediaTerms: true;
+  file: Blob | File;
+}
+
+export type ChatMediaKind = typeof ChatMediaKind[keyof typeof ChatMediaKind];
+
+
+export const ChatMediaKind = {
+  audio: 'audio',
+  image: 'image',
+  video: 'video',
+} as const;
+
+export type ChatMediaModerationStatus = typeof ChatMediaModerationStatus[keyof typeof ChatMediaModerationStatus];
+
+
+export const ChatMediaModerationStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface ChatMedia {
+  id: string;
+  kind: ChatMediaKind;
+  /** @minimum 1 */
+  sizeBytes: number;
+  mime: string;
+  /** @nullable */
+  durationSeconds: number | null;
+  moderationStatus: ChatMediaModerationStatus;
+  /** @nullable */
+  expiredAt: string | null;
+}
+
 export interface ConnectionMessage {
   id: string;
   connectionId: string;
   senderUserId: string;
   clientMessageId: string;
   body: string;
+  media?: ChatMedia;
   createdAt: string;
   /** @nullable */
   readAt: string | null;
@@ -686,6 +996,41 @@ export interface PayChanguWebhookResponse {
   received: true;
 }
 
+export type RegisterPushTokenInputPlatform = typeof RegisterPushTokenInputPlatform[keyof typeof RegisterPushTokenInputPlatform];
+
+
+export const RegisterPushTokenInputPlatform = {
+  ios: 'ios',
+  android: 'android',
+} as const;
+
+export interface RegisterPushTokenInput {
+  /**
+     * @minLength 20
+     * @maxLength 255
+     * @pattern ^(Expo|Exponent)PushToken\[[^\]]+\]$
+     */
+  expoPushToken: string;
+  platform: RegisterPushTokenInputPlatform;
+}
+
+export interface RegisterPushTokenResponse {
+  registered: true;
+}
+
+export interface RemovePushTokenInput {
+  /**
+     * @minLength 20
+     * @maxLength 255
+     * @pattern ^(Expo|Exponent)PushToken\[[^\]]+\]$
+     */
+  expoPushToken: string;
+}
+
+export interface RemovePushTokenResponse {
+  removed: boolean;
+}
+
 export type ApiErrorEnvelopeErrorFieldErrors = {[key: string]: string[]};
 
 export type ApiErrorEnvelopeError = {
@@ -693,6 +1038,8 @@ export type ApiErrorEnvelopeError = {
   message: string;
   requestId: string;
   fieldErrors?: ApiErrorEnvelopeErrorFieldErrors;
+  /** @minimum 1 */
+  maxBytes?: number;
 };
 
 export interface ApiErrorEnvelope {
@@ -706,6 +1053,10 @@ export type GetDiscoveryParams = {
  */
 limit?: number;
 after?: string;
+/**
+ * Include previously swiped profiles for a fresh deck cycle while retaining all other eligibility filters.
+ */
+includeSwiped?: boolean;
 };
 
 export type SearchUsersParams = {
@@ -725,4 +1076,17 @@ export type RequestRealtimeToken200 = {
   capability?: string;
   [key: string]: unknown;
  };
+
+export type ListPendingChatMediaParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ * @maximum 100000
+ */
+offset?: number;
+};
 

@@ -1,5 +1,5 @@
 import { useActivateCurrentAccount, useDeactivateCurrentAccount, useDeleteCurrentAccount } from '@workspace/api-client-react';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -119,7 +119,7 @@ export default function SettingsScreen() {
     }
   }
 
-  const rows = [
+  const accountRows = [
     {
       icon: 'user' as const,
       title: 'Edit profile',
@@ -133,11 +133,20 @@ export default function SettingsScreen() {
       onPress: () => router.push('/password-change'),
     },
     {
+      icon: 'list' as const,
+      title: 'Chat subscription',
+      testID: 'settings-subscriptions',
+      onPress: () => router.push('/subscriptions'),
+    },
+    {
       icon: 'credit-card' as const,
       title: 'Payment history',
       testID: 'settings-payment-history',
       onPress: () => router.push('/payment-history'),
     },
+  ];
+
+  const supportRows = [
     {
       icon: 'bell' as const,
       title: 'Notifications',
@@ -154,16 +163,16 @@ export default function SettingsScreen() {
       icon: 'help-circle' as const,
       title: 'Help centre',
       testID: 'settings-help',
-      onPress: () => undefined,
+      onPress: () => router.push('/help'),
     },
   ];
 
   return (
     <Shell>
       <Header title="Settings" back />
-      <View style={styles.appearanceSection}>
+      <View style={styles.sectionGroup}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Appearance</Text>
-        <View style={[styles.themePanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {([
             { value: 'system', label: 'Use device settings', icon: 'smartphone' },
             { value: 'light', label: 'Light theme', icon: 'sun' },
@@ -176,9 +185,10 @@ export default function SettingsScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
                 onPress={() => void selectTheme(option.value)}
-                style={[
+                style={({ pressed }) => [
                   styles.themeOption,
                   selected && { backgroundColor: colors.secondary },
+                  pressed && { opacity: 0.78 },
                 ]}
               >
                 <Feather name={option.icon} size={17} color={selected ? colors.primary : colors.mutedForeground} />
@@ -191,81 +201,118 @@ export default function SettingsScreen() {
           })}
         </View>
       </View>
-      {rows.map((row) => (
-        <Pressable
-          key={row.testID}
-          accessibilityRole="button"
-          onPress={row.onPress}
-          style={styles.row}
-          testID={row.testID}
-        >
-          <Feather
-            name={row.icon}
-            size={19}
-            color={colors.foreground}
-          />
-          <Text style={[styles.rowText, { color: colors.foreground }]}>
-            {row.title}
-          </Text>
-          <Feather
-            name="chevron-right"
-            size={18}
-            color={colors.mutedForeground}
-          />
-        </Pressable>
-      ))}
 
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+      <View style={styles.sectionGroup}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Account & Billing</Text>
+        <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {accountRows.map((row, index) => (
+            <Pressable
+              key={row.testID}
+              accessibilityRole="button"
+              onPress={row.onPress}
+              android_ripple={{ color: colors.ripple }}
+              style={({ pressed }) => [
+                styles.row,
+                index < accountRows.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                pressed && { opacity: 0.74 },
+              ]}
+              testID={row.testID}
+            >
+              <Feather name={row.icon} size={18} color={colors.primary} />
+              <Text style={[styles.rowText, { color: colors.foreground }]}>{row.title}</Text>
+              <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+            </Pressable>
+          ))}
+        </View>
+      </View>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={confirmVisibilityChange}
-        disabled={busy}
-        style={styles.row}
-        testID="settings-toggle-profile-visibility"
-      >
-        <Feather
-          name={paused ? 'play-circle' : 'pause-circle'}
-          size={19}
-          color={colors.foreground}
-        />
-        <Text style={[styles.rowText, { color: colors.foreground }]}>
-          {paused ? 'Resume profile' : 'Pause profile'}
-        </Text>
-        <Text style={[styles.rowState, { color: colors.mutedForeground }]}>
-          {paused ? 'Paused' : 'Visible'}
-        </Text>
-      </Pressable>
+      <View style={styles.sectionGroup}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Safety & Support</Text>
+        <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {supportRows.map((row, index) => (
+            <Pressable
+              key={row.testID}
+              accessibilityRole="button"
+              onPress={row.onPress}
+              android_ripple={{ color: colors.ripple }}
+              style={({ pressed }) => [
+                styles.row,
+                index < supportRows.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                pressed && { opacity: 0.74 },
+              ]}
+              testID={row.testID}
+            >
+              <Feather name={row.icon} size={18} color={colors.primary} />
+              <Text style={[styles.rowText, { color: colors.foreground }]}>{row.title}</Text>
+              <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+            </Pressable>
+          ))}
+        </View>
+      </View>
 
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+      <View style={styles.sectionGroup}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Visibility & Session</Text>
+        <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={confirmVisibilityChange}
+            disabled={busy}
+            android_ripple={{ color: colors.ripple }}
+            style={({ pressed }) => [
+              styles.row,
+              { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+              pressed && { opacity: 0.74 },
+            ]}
+            testID="settings-toggle-profile-visibility"
+          >
+            <Feather
+              name={paused ? 'play-circle' : 'pause-circle'}
+              size={18}
+              color={colors.primary}
+            />
+            <Text style={[styles.rowText, { color: colors.foreground }]}>
+              {paused ? 'Resume profile' : 'Pause profile'}
+            </Text>
+            <Text style={[styles.rowState, { color: colors.mutedForeground }]}>
+              {paused ? 'Paused' : 'Visible'}
+            </Text>
+          </Pressable>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={signOut}
-        style={styles.row}
-        testID="button-sign-out"
-      >
-        <Feather name="log-out" size={19} color={colors.foreground} />
-        <Text style={[styles.rowText, { color: colors.foreground }]}>
-          Sign out
-        </Text>
-        <Text style={[styles.accountEmail, { color: colors.mutedForeground }]}>
-          {auth.account?.email ?? ''}
-        </Text>
-      </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={signOut}
+            android_ripple={{ color: colors.ripple }}
+            style={({ pressed }) => [
+              styles.row,
+              { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+              pressed && { opacity: 0.74 },
+            ]}
+            testID="button-sign-out"
+          >
+            <Feather name="log-out" size={18} color={colors.foreground} />
+            <Text style={[styles.rowText, { color: colors.foreground }]}>
+              Sign out
+            </Text>
+            <Text style={[styles.accountEmail, { color: colors.mutedForeground }]} numberOfLines={1}>
+              {auth.account?.email ?? ''}
+            </Text>
+          </Pressable>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={confirmDeleteAccount}
-        disabled={busy}
-        style={styles.deleteRow}
-        testID="settings-delete-account"
-      >
-        <Feather name="trash-2" size={18} color={colors.primary} />
-        <Text style={[styles.deleteText, { color: colors.primary }]}>
-          Delete account
-        </Text>
-      </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={confirmDeleteAccount}
+            disabled={busy}
+            android_ripple={{ color: colors.ripple }}
+            style={({ pressed }) => [styles.row, pressed && { opacity: 0.74 }]}
+            testID="settings-delete-account"
+          >
+            <Feather name="trash-2" size={18} color={colors.destructive} />
+            <Text style={[styles.deleteText, { color: colors.destructive }]}>
+              Delete account
+            </Text>
+          </Pressable>
+        </View>
+      </View>
       <Modal
         transparent
         animationType="fade"
@@ -276,7 +323,7 @@ export default function SettingsScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalBackdrop}
         >
-          <View style={[styles.deleteModal, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.deleteModal, { backgroundColor: colors.surfaceContainerHigh, borderColor: colors.glassBorder }]}>
             <Text style={[styles.deleteModalTitle, { color: colors.foreground }]}>
               Permanently delete your account?
             </Text>
@@ -293,7 +340,7 @@ export default function SettingsScreen() {
               accessibilityLabel="Type DELETE to confirm account deletion"
               style={[
                 styles.deleteInput,
-                { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground },
+                { backgroundColor: colors.glassInput, borderColor: colors.glassBorder, color: colors.foreground },
               ]}
             />
             <View style={styles.deleteModalActions}>
@@ -328,28 +375,20 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  sectionGroup: { gap: 8, marginBottom: 16 },
+  sectionTitle: { fontFamily: 'Inter_700Bold', fontSize: 15, paddingHorizontal: 4 },
+  groupCard: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 4 },
   row: {
-    minHeight: 58,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
+    gap: 12,
   },
   rowText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, flex: 1 },
   rowState: { fontSize: 12 },
   accountEmail: { fontSize: 11, maxWidth: 140 },
-  divider: { height: 1, marginVertical: 8 },
-  deleteRow: {
-    minHeight: 52,
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 13,
-  },
-  deleteText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
-  appearanceSection: { gap: 10, marginBottom: 18 },
-  sectionTitle: { fontFamily: 'Inter_700Bold', fontSize: 17 },
-  themePanel: { borderWidth: 1, borderRadius: 18, padding: 7 },
-  themeOption: { minHeight: 46, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 11 },
+  deleteText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, flex: 1 },
+  themeOption: { minHeight: 46, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10, marginVertical: 2 },
   themeOptionText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 13 },
   modalBackdrop: { flex: 1, justifyContent: 'center', padding: 22, backgroundColor: 'rgba(15, 12, 19, 0.5)' },
   deleteModal: { borderWidth: 1, borderRadius: 23, padding: 20, gap: 14 },

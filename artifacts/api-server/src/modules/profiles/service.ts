@@ -15,6 +15,7 @@ import { isAtLeast18 } from "./age-policy";
 import { publishUserDataUpdates } from "../realtime/service";
 import { encodeProfilePhotoForDatabase } from "./photo-upload";
 import { profilePhotoUrlFromObjectKey } from "./avatars";
+import { notifyMissingGender } from "../push-notifications/service";
 
 export { isAtLeast18 } from "./age-policy";
 
@@ -30,6 +31,7 @@ export async function saveCurrentUserProfile(
   userId: string,
   input: ProfileInput,
 ) {
+  const previousProfile = await getOwnProfile(userId);
   const normalized = {
     ...input,
     username: input.username?.trim().toLowerCase(),
@@ -114,6 +116,14 @@ export async function saveCurrentUserProfile(
     throw error;
   }
   await publishUserDataUpdates([userId]);
+  const hasBinaryGender =
+    saved.gender === "male" || saved.gender === "female";
+  const previouslyHadBinaryGender =
+    previousProfile?.gender === "male" ||
+    previousProfile?.gender === "female";
+  if (!hasBinaryGender) {
+    await notifyMissingGender(userId, previouslyHadBinaryGender);
+  }
   return saved;
 }
 

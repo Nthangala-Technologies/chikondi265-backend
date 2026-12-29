@@ -26,10 +26,12 @@ import type {
 
 import type {
   ApiErrorEnvelope,
+  AppVersionResponse,
   AuthSessionResponse,
   BlockResult,
   ChangePasswordInput,
   ChangePasswordResponse,
+  ChatMediaUploadInput,
   Connection,
   ConnectionMessage,
   ConnectionMessagePage,
@@ -42,27 +44,42 @@ import type {
   DiscoveryPreferencesInput,
   EditConnectionMessageInput,
   GetDiscoveryParams,
+  GoogleSignInInput,
+  GoogleSignInProfileRequiredResponse,
   HealthStatus,
   IncomingLikesResponse,
+  ListPendingChatMediaParams,
   LoginAccountInput,
+  MarkUnreadSeenInput,
+  MarkUnreadSeenResponse,
   MessageActionResponse,
   MessageDeletionScopeInput,
   NotificationsResponse,
   PayChanguWebhookInput,
   PayChanguWebhookResponse,
   PaymentHistoryResponse,
-  PaymentIntentInput,
-  PaymentIntentResponse,
+  PendingChatMediaPage,
   Profile,
   ProfileInput,
   RegisterAccountInput,
+  RegisterPushTokenInput,
+  RegisterPushTokenResponse,
   RemoveBlockResult,
+  RemovePushTokenInput,
+  RemovePushTokenResponse,
   RequestRealtimeToken200,
+  ReviewChatMediaInput,
+  ReviewChatMediaResponse,
   SafetyReportResult,
   SearchUsersParams,
   SoftDeleteAccountResult,
+  SubscriptionCheckoutInput,
+  SubscriptionCheckoutResponse,
+  SubscriptionPaymentVerificationResponse,
+  SubscriptionPlansResponse,
   SwipeInput,
   SwipeResult,
+  UnreadCountsResponse,
   UploadProfilePhotoBody,
   UploadProfilePhotoResponse,
   UserSearchResults
@@ -185,6 +202,107 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getHealthCheckQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getFetchAppVersionUrl = () => {
+
+
+
+
+  return `/api/v1/app/version`
+}
+
+/**
+ * @summary Get the latest app version and update policy
+ */
+export const fetchAppVersion = async ( options?: Parameters<typeof customFetch>[1]): Promise<AppVersionResponse> => {
+
+  return customFetch<AppVersionResponse>(getFetchAppVersionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFetchAppVersionQueryKey = () => {
+    return [
+    `/api/v1/app/version`
+    ] as const;
+    }
+
+
+export const getFetchAppVersionQueryOptions = <TData = Awaited<ReturnType<typeof fetchAppVersion>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof fetchAppVersion>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFetchAppVersionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof fetchAppVersion>>> = ({ signal }) => fetchAppVersion({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof fetchAppVersion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type FetchAppVersionQueryResult = NonNullable<Awaited<ReturnType<typeof fetchAppVersion>>>
+export type FetchAppVersionQueryError = ErrorType<unknown>
+
+
+export function useFetchAppVersion<TData = Awaited<ReturnType<typeof fetchAppVersion>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof fetchAppVersion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof fetchAppVersion>>,
+          TError,
+          Awaited<ReturnType<typeof fetchAppVersion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useFetchAppVersion<TData = Awaited<ReturnType<typeof fetchAppVersion>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof fetchAppVersion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof fetchAppVersion>>,
+          TError,
+          Awaited<ReturnType<typeof fetchAppVersion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useFetchAppVersion<TData = Awaited<ReturnType<typeof fetchAppVersion>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof fetchAppVersion>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the latest app version and update policy
+ */
+
+export function useFetchAppVersion<TData = Awaited<ReturnType<typeof fetchAppVersion>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof fetchAppVersion>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getFetchAppVersionQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -373,6 +491,94 @@ export const useLoginAccount = <TError = ErrorType<ApiErrorEnvelope>,
       return useMutation(getLoginAccountMutationOptions(options), queryClient);
     }
 
+export const getGoogleSignInUrl = () => {
+
+
+
+
+  return `/api/v1/auth/google`
+}
+
+/**
+ * @summary Sign in with a verified Google token or one-time Android auth code
+ */
+export const googleSignIn = async (googleSignInInput: GoogleSignInInput, options?: Parameters<typeof customFetch>[1]): Promise<AuthSessionResponse | GoogleSignInProfileRequiredResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AuthSessionResponse | GoogleSignInProfileRequiredResponse>(getGoogleSignInUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(googleSignInInput)
+  }
+);}
+
+
+
+
+
+export const getGoogleSignInMutationKey = () => ['googleSignIn'] as const;
+
+export const getGoogleSignInMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof googleSignIn>>, TError,GoogleSignInMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof googleSignIn>>, TError,GoogleSignInMutationVariables, TContext> => {
+
+const mutationKey = getGoogleSignInMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof googleSignIn>>, GoogleSignInMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  googleSignIn(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GoogleSignInMutationResult = NonNullable<Awaited<ReturnType<typeof googleSignIn>>>
+    export type GoogleSignInMutationBody = BodyType<GoogleSignInInput>
+    export type GoogleSignInMutationError = ErrorType<ApiErrorEnvelope>
+    export type GoogleSignInMutationVariables = {data: BodyType<GoogleSignInInput>}
+
+    /**
+ * @summary Sign in with a verified Google token or one-time Android auth code
+ */
+export const useGoogleSignIn = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof googleSignIn>>, TError,GoogleSignInMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof googleSignIn>>,
+        TError,
+        GoogleSignInMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGoogleSignInMutationOptions(options), queryClient);
+    }
+
 export const getLogoutAccountUrl = () => {
 
 
@@ -445,6 +651,80 @@ export const useLogoutAccount = <TError = ErrorType<ApiErrorEnvelope>,
         TContext
       > => {
       return useMutation(getLogoutAccountMutationOptions(options), queryClient);
+    }
+
+export const getSendPresenceHeartbeatUrl = () => {
+
+
+
+
+  return `/api/v1/presence/heartbeat`
+}
+
+/**
+ * @summary Record that the authenticated user is active
+ */
+export const sendPresenceHeartbeat = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getSendPresenceHeartbeatUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSendPresenceHeartbeatMutationKey = () => ['sendPresenceHeartbeat'] as const;
+
+export const getSendPresenceHeartbeatMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendPresenceHeartbeat>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendPresenceHeartbeat>>, TError,void, TContext> => {
+
+const mutationKey = getSendPresenceHeartbeatMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendPresenceHeartbeat>>, void> = () => {
+
+
+          return  sendPresenceHeartbeat(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendPresenceHeartbeatMutationResult = NonNullable<Awaited<ReturnType<typeof sendPresenceHeartbeat>>>
+
+    export type SendPresenceHeartbeatMutationError = ErrorType<ApiErrorEnvelope>
+
+
+    /**
+ * @summary Record that the authenticated user is active
+ */
+export const useSendPresenceHeartbeat = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendPresenceHeartbeat>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendPresenceHeartbeat>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getSendPresenceHeartbeatMutationOptions(options), queryClient);
     }
 
 export const getGetCurrentUserUrl = () => {
@@ -620,6 +900,371 @@ export const useDeleteCurrentAccount = <TError = ErrorType<ApiErrorEnvelope>,
         TContext
       > => {
       return useMutation(getDeleteCurrentAccountMutationOptions(options), queryClient);
+    }
+
+export const getRegisterCurrentUserPushTokenUrl = () => {
+
+
+
+
+  return `/api/v1/me/push-token`
+}
+
+/**
+ * @summary Register the authenticated user's device for push reminders
+ */
+export const registerCurrentUserPushToken = async (registerPushTokenInput: RegisterPushTokenInput, options?: Parameters<typeof customFetch>[1]): Promise<RegisterPushTokenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<RegisterPushTokenResponse>(getRegisterCurrentUserPushTokenUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(registerPushTokenInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterCurrentUserPushTokenMutationKey = () => ['registerCurrentUserPushToken'] as const;
+
+export const getRegisterCurrentUserPushTokenMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerCurrentUserPushToken>>, TError,RegisterCurrentUserPushTokenMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerCurrentUserPushToken>>, TError,RegisterCurrentUserPushTokenMutationVariables, TContext> => {
+
+const mutationKey = getRegisterCurrentUserPushTokenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerCurrentUserPushToken>>, RegisterCurrentUserPushTokenMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerCurrentUserPushToken(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterCurrentUserPushTokenMutationResult = NonNullable<Awaited<ReturnType<typeof registerCurrentUserPushToken>>>
+    export type RegisterCurrentUserPushTokenMutationBody = BodyType<RegisterPushTokenInput>
+    export type RegisterCurrentUserPushTokenMutationError = ErrorType<ApiErrorEnvelope>
+    export type RegisterCurrentUserPushTokenMutationVariables = {data: BodyType<RegisterPushTokenInput>}
+
+    /**
+ * @summary Register the authenticated user's device for push reminders
+ */
+export const useRegisterCurrentUserPushToken = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerCurrentUserPushToken>>, TError,RegisterCurrentUserPushTokenMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerCurrentUserPushToken>>,
+        TError,
+        RegisterCurrentUserPushTokenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterCurrentUserPushTokenMutationOptions(options), queryClient);
+    }
+
+export const getRemoveCurrentUserPushTokenUrl = () => {
+
+
+
+
+  return `/api/v1/me/push-token`
+}
+
+/**
+ * @summary Remove the authenticated user's device push token
+ */
+export const removeCurrentUserPushToken = async (removePushTokenInput: RemovePushTokenInput, options?: Parameters<typeof customFetch>[1]): Promise<RemovePushTokenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<RemovePushTokenResponse>(getRemoveCurrentUserPushTokenUrl(),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(removePushTokenInput)
+  }
+);}
+
+
+
+
+
+export const getRemoveCurrentUserPushTokenMutationKey = () => ['removeCurrentUserPushToken'] as const;
+
+export const getRemoveCurrentUserPushTokenMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCurrentUserPushToken>>, TError,RemoveCurrentUserPushTokenMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeCurrentUserPushToken>>, TError,RemoveCurrentUserPushTokenMutationVariables, TContext> => {
+
+const mutationKey = getRemoveCurrentUserPushTokenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeCurrentUserPushToken>>, RemoveCurrentUserPushTokenMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  removeCurrentUserPushToken(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveCurrentUserPushTokenMutationResult = NonNullable<Awaited<ReturnType<typeof removeCurrentUserPushToken>>>
+    export type RemoveCurrentUserPushTokenMutationBody = BodyType<RemovePushTokenInput>
+    export type RemoveCurrentUserPushTokenMutationError = ErrorType<ApiErrorEnvelope>
+    export type RemoveCurrentUserPushTokenMutationVariables = {data: BodyType<RemovePushTokenInput>}
+
+    /**
+ * @summary Remove the authenticated user's device push token
+ */
+export const useRemoveCurrentUserPushToken = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCurrentUserPushToken>>, TError,RemoveCurrentUserPushTokenMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeCurrentUserPushToken>>,
+        TError,
+        RemoveCurrentUserPushTokenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveCurrentUserPushTokenMutationOptions(options), queryClient);
+    }
+
+export const getGetCurrentUserUnreadCountsUrl = () => {
+
+
+
+
+  return `/api/v1/me/unread`
+}
+
+/**
+ * @summary Get unread-like, match, and message counts
+ */
+export const getCurrentUserUnreadCounts = async ( options?: Parameters<typeof customFetch>[1]): Promise<UnreadCountsResponse> => {
+
+  return customFetch<UnreadCountsResponse>(getGetCurrentUserUnreadCountsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCurrentUserUnreadCountsQueryKey = () => {
+    return [
+    `/api/v1/me/unread`
+    ] as const;
+    }
+
+
+export const getGetCurrentUserUnreadCountsQueryOptions = <TData = Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError = ErrorType<ApiErrorEnvelope>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCurrentUserUnreadCountsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>> = ({ signal }) => getCurrentUserUnreadCounts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCurrentUserUnreadCountsQueryResult = NonNullable<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>>
+export type GetCurrentUserUnreadCountsQueryError = ErrorType<ApiErrorEnvelope>
+
+
+export function useGetCurrentUserUnreadCounts<TData = Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>,
+          TError,
+          Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCurrentUserUnreadCounts<TData = Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>,
+          TError,
+          Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCurrentUserUnreadCounts<TData = Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get unread-like, match, and message counts
+ */
+
+export function useGetCurrentUserUnreadCounts<TData = Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCurrentUserUnreadCounts>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCurrentUserUnreadCountsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkCurrentUserUnreadCategorySeenUrl = () => {
+
+
+
+
+  return `/api/v1/me/unread/seen`
+}
+
+/**
+ * @summary Mark the likes or matches section as seen
+ */
+export const markCurrentUserUnreadCategorySeen = async (markUnreadSeenInput: MarkUnreadSeenInput, options?: Parameters<typeof customFetch>[1]): Promise<MarkUnreadSeenResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<MarkUnreadSeenResponse>(getMarkCurrentUserUnreadCategorySeenUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(markUnreadSeenInput)
+  }
+);}
+
+
+
+
+
+export const getMarkCurrentUserUnreadCategorySeenMutationKey = () => ['markCurrentUserUnreadCategorySeen'] as const;
+
+export const getMarkCurrentUserUnreadCategorySeenMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markCurrentUserUnreadCategorySeen>>, TError,MarkCurrentUserUnreadCategorySeenMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markCurrentUserUnreadCategorySeen>>, TError,MarkCurrentUserUnreadCategorySeenMutationVariables, TContext> => {
+
+const mutationKey = getMarkCurrentUserUnreadCategorySeenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markCurrentUserUnreadCategorySeen>>, MarkCurrentUserUnreadCategorySeenMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  markCurrentUserUnreadCategorySeen(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkCurrentUserUnreadCategorySeenMutationResult = NonNullable<Awaited<ReturnType<typeof markCurrentUserUnreadCategorySeen>>>
+    export type MarkCurrentUserUnreadCategorySeenMutationBody = BodyType<MarkUnreadSeenInput>
+    export type MarkCurrentUserUnreadCategorySeenMutationError = ErrorType<ApiErrorEnvelope>
+    export type MarkCurrentUserUnreadCategorySeenMutationVariables = {data: BodyType<MarkUnreadSeenInput>}
+
+    /**
+ * @summary Mark the likes or matches section as seen
+ */
+export const useMarkCurrentUserUnreadCategorySeen = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markCurrentUserUnreadCategorySeen>>, TError,MarkCurrentUserUnreadCategorySeenMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markCurrentUserUnreadCategorySeen>>,
+        TError,
+        MarkCurrentUserUnreadCategorySeenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkCurrentUserUnreadCategorySeenMutationOptions(options), queryClient);
     }
 
 export const getGetCurrentUserPaymentHistoryUrl = () => {
@@ -1549,6 +2194,7 @@ export const getRecordSwipeUrl = () => {
 }
 
 /**
+ * A 409 response carries a member-readable message saying why the profile is outside the Discover rules.
  * @summary Record a swipe and create a mutual connection when applicable
  */
 export const recordSwipe = async (swipeInput: SwipeInput, options?: Parameters<typeof customFetch>[1]): Promise<SwipeResult> => {
@@ -2923,19 +3569,408 @@ export function useGetConnectionMessagesAfterCursor<TData = Awaited<ReturnType<t
 
 
 
-export const getCreatePaymentIntentUrl = (id: string,) => {
+export const getUploadChatMediaUrl = () => {
 
 
 
 
-  return `/api/v1/connections/${id}/payment-intents`
+  return `/api/v1/chat/media`
 }
 
 /**
- * @summary Create a payment intent for a matched connection
+ * @summary Submit a photo or voice note in a chat
  */
-export const createPaymentIntent = async (id: string,
-    paymentIntentInput?: PaymentIntentInput, options?: Parameters<typeof customFetch>[1]): Promise<PaymentIntentResponse> => {
+export const uploadChatMedia = async (chatMediaUploadInput: ChatMediaUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<ConnectionMessage> => {
+    const formData = new FormData();
+formData.append(`connectionId`, chatMediaUploadInput.connectionId);
+formData.append(`clientMessageId`, chatMediaUploadInput.clientMessageId);
+formData.append(`acceptedMediaTerms`, chatMediaUploadInput.acceptedMediaTerms.toString())
+formData.append(`file`, chatMediaUploadInput.file);
+
+  return customFetch<ConnectionMessage>(getUploadChatMediaUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadChatMediaMutationKey = () => ['uploadChatMedia'] as const;
+
+export const getUploadChatMediaMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadChatMedia>>, TError,UploadChatMediaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadChatMedia>>, TError,UploadChatMediaMutationVariables, TContext> => {
+
+const mutationKey = getUploadChatMediaMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadChatMedia>>, UploadChatMediaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadChatMedia(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadChatMediaMutationResult = NonNullable<Awaited<ReturnType<typeof uploadChatMedia>>>
+    export type UploadChatMediaMutationBody = BodyType<ChatMediaUploadInput>
+    export type UploadChatMediaMutationError = ErrorType<ApiErrorEnvelope>
+    export type UploadChatMediaMutationVariables = {data: BodyType<ChatMediaUploadInput>}
+
+    /**
+ * @summary Submit a photo or voice note in a chat
+ */
+export const useUploadChatMedia = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadChatMedia>>, TError,UploadChatMediaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadChatMedia>>,
+        TError,
+        UploadChatMediaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadChatMediaMutationOptions(options), queryClient);
+    }
+
+export const getGetChatMediaUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/chat/media/${id}`
+}
+
+/**
+ * @summary Read an approved attachment as a permitted participant
+ */
+export const getChatMedia = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetChatMediaUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChatMediaQueryKey = (id: string,) => {
+    return [
+    `/api/v1/chat/media/${id}`
+    ] as const;
+    }
+
+
+export const getGetChatMediaQueryOptions = <TData = Awaited<ReturnType<typeof getChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChatMediaQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChatMedia>>> = ({ signal }) => getChatMedia(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChatMedia>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChatMediaQueryResult = NonNullable<Awaited<ReturnType<typeof getChatMedia>>>
+export type GetChatMediaQueryError = ErrorType<ApiErrorEnvelope>
+
+
+export function useGetChatMedia<TData = Awaited<ReturnType<typeof getChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatMedia>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChatMedia>>,
+          TError,
+          Awaited<ReturnType<typeof getChatMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChatMedia<TData = Awaited<ReturnType<typeof getChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatMedia>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChatMedia>>,
+          TError,
+          Awaited<ReturnType<typeof getChatMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChatMedia<TData = Awaited<ReturnType<typeof getChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read an approved attachment as a permitted participant
+ */
+
+export function useGetChatMedia<TData = Awaited<ReturnType<typeof getChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChatMediaQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPendingChatMediaUrl = (params?: ListPendingChatMediaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/moderation/chat-media?${stringifiedParams}` : `/api/v1/moderation/chat-media`
+}
+
+/**
+ * @summary List chat attachments awaiting review
+ */
+export const listPendingChatMedia = async (params?: ListPendingChatMediaParams, options?: Parameters<typeof customFetch>[1]): Promise<PendingChatMediaPage> => {
+
+  return customFetch<PendingChatMediaPage>(getListPendingChatMediaUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPendingChatMediaQueryKey = (params?: ListPendingChatMediaParams,) => {
+    return [
+    `/api/v1/moderation/chat-media`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPendingChatMediaQueryOptions = <TData = Awaited<ReturnType<typeof listPendingChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(params?: ListPendingChatMediaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingChatMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPendingChatMediaQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPendingChatMedia>>> = ({ signal }) => listPendingChatMedia(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPendingChatMedia>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPendingChatMediaQueryResult = NonNullable<Awaited<ReturnType<typeof listPendingChatMedia>>>
+export type ListPendingChatMediaQueryError = ErrorType<ApiErrorEnvelope>
+
+
+export function useListPendingChatMedia<TData = Awaited<ReturnType<typeof listPendingChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ params: undefined |  ListPendingChatMediaParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingChatMedia>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPendingChatMedia>>,
+          TError,
+          Awaited<ReturnType<typeof listPendingChatMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPendingChatMedia<TData = Awaited<ReturnType<typeof listPendingChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ params?: ListPendingChatMediaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingChatMedia>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPendingChatMedia>>,
+          TError,
+          Awaited<ReturnType<typeof listPendingChatMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPendingChatMedia<TData = Awaited<ReturnType<typeof listPendingChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ params?: ListPendingChatMediaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingChatMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List chat attachments awaiting review
+ */
+
+export function useListPendingChatMedia<TData = Awaited<ReturnType<typeof listPendingChatMedia>>, TError = ErrorType<ApiErrorEnvelope>>(
+ params?: ListPendingChatMediaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingChatMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPendingChatMediaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModerationChatMediaFileUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/moderation/chat-media/${id}/file`
+}
+
+/**
+ * @summary Read a pending attachment for authorized moderation
+ */
+export const getModerationChatMediaFile = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetModerationChatMediaFileUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModerationChatMediaFileQueryKey = (id: string,) => {
+    return [
+    `/api/v1/moderation/chat-media/${id}/file`
+    ] as const;
+    }
+
+
+export const getGetModerationChatMediaFileQueryOptions = <TData = Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError = ErrorType<ApiErrorEnvelope>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModerationChatMediaFileQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModerationChatMediaFile>>> = ({ signal }) => getModerationChatMediaFile(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetModerationChatMediaFileQueryResult = NonNullable<Awaited<ReturnType<typeof getModerationChatMediaFile>>>
+export type GetModerationChatMediaFileQueryError = ErrorType<ApiErrorEnvelope>
+
+
+export function useGetModerationChatMediaFile<TData = Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModerationChatMediaFile>>,
+          TError,
+          Awaited<ReturnType<typeof getModerationChatMediaFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetModerationChatMediaFile<TData = Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModerationChatMediaFile>>,
+          TError,
+          Awaited<ReturnType<typeof getModerationChatMediaFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetModerationChatMediaFile<TData = Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Read a pending attachment for authorized moderation
+ */
+
+export function useGetModerationChatMediaFile<TData = Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError = ErrorType<ApiErrorEnvelope>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationChatMediaFile>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetModerationChatMediaFileQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewPendingChatMediaUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/moderation/chat-media/${id}`
+}
+
+/**
+ * @summary Approve or reject a pending chat attachment
+ */
+export const reviewPendingChatMedia = async (id: string,
+    reviewChatMediaInput: ReviewChatMediaInput, options?: Parameters<typeof customFetch>[1]): Promise<ReviewChatMediaResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -2951,12 +3986,12 @@ export const createPaymentIntent = async (id: string,
     }
     return headers;
   };
-return customFetch<PaymentIntentResponse>(getCreatePaymentIntentUrl(id),
+return customFetch<ReviewChatMediaResponse>(getReviewPendingChatMediaUrl(id),
   {
     ...options,
-    method: 'POST',
+    method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(paymentIntentInput)
+    body: JSON.stringify(reviewChatMediaInput)
   }
 );}
 
@@ -2964,13 +3999,13 @@ return customFetch<PaymentIntentResponse>(getCreatePaymentIntentUrl(id),
 
 
 
-export const getCreatePaymentIntentMutationKey = () => ['createPaymentIntent'] as const;
+export const getReviewPendingChatMediaMutationKey = () => ['reviewPendingChatMedia'] as const;
 
-export const getCreatePaymentIntentMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaymentIntent>>, TError,CreatePaymentIntentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createPaymentIntent>>, TError,CreatePaymentIntentMutationVariables, TContext> => {
+export const getReviewPendingChatMediaMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewPendingChatMedia>>, TError,ReviewPendingChatMediaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewPendingChatMedia>>, TError,ReviewPendingChatMediaMutationVariables, TContext> => {
 
-const mutationKey = getCreatePaymentIntentMutationKey();
+const mutationKey = getReviewPendingChatMediaMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -2980,10 +4015,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPaymentIntent>>, CreatePaymentIntentMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewPendingChatMedia>>, ReviewPendingChatMediaMutationVariables> = (props) => {
           const {id,data} = props ?? {};
 
-          return  createPaymentIntent(id,data,requestOptions)
+          return  reviewPendingChatMedia(id,data,requestOptions)
         }
 
 
@@ -2993,23 +4028,286 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type CreatePaymentIntentMutationResult = NonNullable<Awaited<ReturnType<typeof createPaymentIntent>>>
-    export type CreatePaymentIntentMutationBody = BodyType<PaymentIntentInput> | undefined
-    export type CreatePaymentIntentMutationError = ErrorType<ApiErrorEnvelope>
-    export type CreatePaymentIntentMutationVariables = {id: string;data?: BodyType<PaymentIntentInput>}
+    export type ReviewPendingChatMediaMutationResult = NonNullable<Awaited<ReturnType<typeof reviewPendingChatMedia>>>
+    export type ReviewPendingChatMediaMutationBody = BodyType<ReviewChatMediaInput>
+    export type ReviewPendingChatMediaMutationError = ErrorType<ApiErrorEnvelope>
+    export type ReviewPendingChatMediaMutationVariables = {id: string;data: BodyType<ReviewChatMediaInput>}
 
     /**
- * @summary Create a payment intent for a matched connection
+ * @summary Approve or reject a pending chat attachment
  */
-export const useCreatePaymentIntent = <TError = ErrorType<ApiErrorEnvelope>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaymentIntent>>, TError,CreatePaymentIntentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useReviewPendingChatMedia = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewPendingChatMedia>>, TError,ReviewPendingChatMediaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createPaymentIntent>>,
+        Awaited<ReturnType<typeof reviewPendingChatMedia>>,
         TError,
-        CreatePaymentIntentMutationVariables,
+        ReviewPendingChatMediaMutationVariables,
         TContext
       > => {
-      return useMutation(getCreatePaymentIntentMutationOptions(options), queryClient);
+      return useMutation(getReviewPendingChatMediaMutationOptions(options), queryClient);
+    }
+
+export const getGetSubscriptionPlansUrl = () => {
+
+
+
+
+  return `/api/v1/subscriptions/plans`
+}
+
+/**
+ * @summary List the current chat subscription plans and account entitlement
+ */
+export const getSubscriptionPlans = async ( options?: Parameters<typeof customFetch>[1]): Promise<SubscriptionPlansResponse> => {
+
+  return customFetch<SubscriptionPlansResponse>(getGetSubscriptionPlansUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSubscriptionPlansQueryKey = () => {
+    return [
+    `/api/v1/subscriptions/plans`
+    ] as const;
+    }
+
+
+export const getGetSubscriptionPlansQueryOptions = <TData = Awaited<ReturnType<typeof getSubscriptionPlans>>, TError = ErrorType<ApiErrorEnvelope>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionPlans>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSubscriptionPlansQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSubscriptionPlans>>> = ({ signal }) => getSubscriptionPlans({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionPlans>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSubscriptionPlansQueryResult = NonNullable<Awaited<ReturnType<typeof getSubscriptionPlans>>>
+export type GetSubscriptionPlansQueryError = ErrorType<ApiErrorEnvelope>
+
+
+export function useGetSubscriptionPlans<TData = Awaited<ReturnType<typeof getSubscriptionPlans>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionPlans>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubscriptionPlans>>,
+          TError,
+          Awaited<ReturnType<typeof getSubscriptionPlans>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSubscriptionPlans<TData = Awaited<ReturnType<typeof getSubscriptionPlans>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionPlans>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubscriptionPlans>>,
+          TError,
+          Awaited<ReturnType<typeof getSubscriptionPlans>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSubscriptionPlans<TData = Awaited<ReturnType<typeof getSubscriptionPlans>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionPlans>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List the current chat subscription plans and account entitlement
+ */
+
+export function useGetSubscriptionPlans<TData = Awaited<ReturnType<typeof getSubscriptionPlans>>, TError = ErrorType<ApiErrorEnvelope>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionPlans>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSubscriptionPlansQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSubscriptionCheckoutUrl = () => {
+
+
+
+
+  return `/api/v1/subscriptions/checkout`
+}
+
+/**
+ * @summary Create a PayChangu checkout for a database-priced subscription
+ */
+export const createSubscriptionCheckout = async (subscriptionCheckoutInput: SubscriptionCheckoutInput, options?: Parameters<typeof customFetch>[1]): Promise<SubscriptionCheckoutResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SubscriptionCheckoutResponse>(getCreateSubscriptionCheckoutUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(subscriptionCheckoutInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSubscriptionCheckoutMutationKey = () => ['createSubscriptionCheckout'] as const;
+
+export const getCreateSubscriptionCheckoutMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSubscriptionCheckout>>, TError,CreateSubscriptionCheckoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSubscriptionCheckout>>, TError,CreateSubscriptionCheckoutMutationVariables, TContext> => {
+
+const mutationKey = getCreateSubscriptionCheckoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSubscriptionCheckout>>, CreateSubscriptionCheckoutMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSubscriptionCheckout(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSubscriptionCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof createSubscriptionCheckout>>>
+    export type CreateSubscriptionCheckoutMutationBody = BodyType<SubscriptionCheckoutInput>
+    export type CreateSubscriptionCheckoutMutationError = ErrorType<ApiErrorEnvelope>
+    export type CreateSubscriptionCheckoutMutationVariables = {data: BodyType<SubscriptionCheckoutInput>}
+
+    /**
+ * @summary Create a PayChangu checkout for a database-priced subscription
+ */
+export const useCreateSubscriptionCheckout = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSubscriptionCheckout>>, TError,CreateSubscriptionCheckoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createSubscriptionCheckout>>,
+        TError,
+        CreateSubscriptionCheckoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSubscriptionCheckoutMutationOptions(options), queryClient);
+    }
+
+export const getVerifySubscriptionCheckoutUrl = (txRef: string,) => {
+
+
+
+
+  return `/api/v1/subscriptions/checkout/${txRef}/verify`
+}
+
+/**
+ * @summary Verify a user's PayChangu transaction and activate the subscription
+ */
+export const verifySubscriptionCheckout = async (txRef: string, options?: Parameters<typeof customFetch>[1]): Promise<SubscriptionPaymentVerificationResponse> => {
+
+  return customFetch<SubscriptionPaymentVerificationResponse>(getVerifySubscriptionCheckoutUrl(txRef),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getVerifySubscriptionCheckoutMutationKey = () => ['verifySubscriptionCheckout'] as const;
+
+export const getVerifySubscriptionCheckoutMutationOptions = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifySubscriptionCheckout>>, TError,VerifySubscriptionCheckoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifySubscriptionCheckout>>, TError,VerifySubscriptionCheckoutMutationVariables, TContext> => {
+
+const mutationKey = getVerifySubscriptionCheckoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifySubscriptionCheckout>>, VerifySubscriptionCheckoutMutationVariables> = (props) => {
+          const {txRef} = props ?? {};
+
+          return  verifySubscriptionCheckout(txRef,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifySubscriptionCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof verifySubscriptionCheckout>>>
+
+    export type VerifySubscriptionCheckoutMutationError = ErrorType<ApiErrorEnvelope>
+    export type VerifySubscriptionCheckoutMutationVariables = {txRef: string}
+
+    /**
+ * @summary Verify a user's PayChangu transaction and activate the subscription
+ */
+export const useVerifySubscriptionCheckout = <TError = ErrorType<ApiErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifySubscriptionCheckout>>, TError,VerifySubscriptionCheckoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verifySubscriptionCheckout>>,
+        TError,
+        VerifySubscriptionCheckoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifySubscriptionCheckoutMutationOptions(options), queryClient);
     }
 
 export const getReceivePaychanguWebhookUrl = () => {

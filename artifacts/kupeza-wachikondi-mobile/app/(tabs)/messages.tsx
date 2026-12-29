@@ -1,10 +1,10 @@
 import React from 'react';
 import { router } from 'expo-router';
 import { useGetConnections } from '@workspace/api-client-react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useApp, getProfile } from '@/components/AppProvider';
 import { LiveConnectionCard } from '@/components/LiveConnectionCard';
-import { Avatar, Header, Shell } from '@/components/ui';
+import { Avatar, Button, Header, Shell, SkeletonRowList } from '@/components/ui';
 import { USE_LIVE_API } from '@/constants/config';
 import { useColors } from '@/hooks/useColors';
 
@@ -13,24 +13,37 @@ function LiveMessages() {
   const connectionsQuery = useGetConnections();
 
   return (
-    <Shell>
+    <Shell
+      refreshControl={
+        <RefreshControl
+          refreshing={connectionsQuery.isRefetching}
+          onRefresh={() => void connectionsQuery.refetch()}
+          tintColor={colors.primary}
+        />
+      }
+    >
       <Header title="Messages" back={false} />
       {connectionsQuery.isPending ? (
-        <View style={{ minHeight: 180, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
+        <SkeletonRowList count={4} />
       ) : connectionsQuery.isError ? (
-        <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 20 }}>
-          We couldn’t load your messages. Check your connection and try again.
-        </Text>
+        <View style={styles.state}>
+          <Text style={[styles.stateCopy, { color: colors.mutedForeground }]}>
+            We couldn’t load your messages. Check your connection and try again.
+          </Text>
+          <Button onPress={() => void connectionsQuery.refetch()} secondary icon="repeat">
+            Try again
+          </Button>
+        </View>
       ) : connectionsQuery.data?.length ? (
         connectionsQuery.data.map((connection) => (
           <LiveConnectionCard key={connection.id} connection={connection} mode="messages" />
         ))
       ) : (
-        <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 20 }}>
-          Your conversations will appear here after you connect with someone.
-        </Text>
+        <View style={styles.state}>
+          <Text style={[styles.stateCopy, { color: colors.mutedForeground }]}>
+            Your conversations will appear here after you connect with someone.
+          </Text>
+        </View>
       )}
     </Shell>
   );
@@ -54,7 +67,7 @@ export default function MessagesScreen() {
             accessibilityLabel={`${profile.name}, ${preview}`}
             android_ripple={{ color: colors.ripple }}
             onPress={() => router.push({ pathname: '/chat/[matchId]', params: { matchId: match.id } })}
-            style={styles.row}
+            style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <Avatar profile={profile} />
             <View style={styles.rowCopy}>
@@ -71,7 +84,6 @@ export default function MessagesScreen() {
                 <Text style={[styles.badgeText, { color: colors.primaryForeground }]}>{match.unread}</Text>
               </View>
             ) : null}
-            <View style={[styles.divider, { backgroundColor: colors.divider }]} />
           </Pressable>
         );
       })}
@@ -81,13 +93,15 @@ export default function MessagesScreen() {
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 76,
+    minHeight: 78,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
+    gap: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    position: 'relative',
+    marginBottom: 10,
+    borderWidth: 1,
+    borderRadius: 20,
   },
   rowCopy: { flex: 1, minWidth: 0, gap: 4 },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -97,5 +111,6 @@ const styles = StyleSheet.create({
   time: { fontSize: 12 },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 10, fontFamily: 'Inter_700Bold' },
-  divider: { position: 'absolute', left: 72, right: 0, bottom: 0, height: 1 },
+  state: { minHeight: 200, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20 },
+  stateCopy: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
 });

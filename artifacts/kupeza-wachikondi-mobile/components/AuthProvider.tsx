@@ -1,13 +1,17 @@
 import {
+  googleSignIn as googleSignInRequest,
   getCurrentUser,
   loginAccount,
   logoutAccount,
   registerAccount,
   type AuthSessionResponse,
   type CurrentUserResponse,
+  type GoogleSignInInput,
+  type GoogleSignInProfileRequiredResponse,
   type LoginAccountInput,
   type RegisterAccountInput,
 } from "@workspace/api-client-react";
+import { applyConfirmedProfilePhoto } from "@/utils/profile-photo-state";
 import * as SecureStore from "expo-secure-store";
 import { useQueryClient } from "@tanstack/react-query";
 import { Platform } from "react-native";
@@ -23,6 +27,9 @@ import React, {
 } from "react";
 
 const authTokenKey = "kupeza.auth.session-token";
+const firebaseTooManyRequestsCode = "auth/too-many-requests";
+const tooManySignInAttemptsMessage =
+  "Too many sign-in attempts from this device. Please wait 1–2 hours before trying again, or try from a different network.";
 
 type AuthStatus =
   | "checking"
@@ -36,9 +43,14 @@ type AuthContextValue = {
   sessionNotice: string | null;
   register: (input: RegisterAccountInput) => Promise<void>;
   login: (input: LoginAccountInput) => Promise<void>;
+  googleSignIn: (
+    input: GoogleSignInInput,
+  ) => Promise<AuthSessionResponse | GoogleSignInProfileRequiredResponse>;
   logout: () => Promise<void>;
   retrySessionRestore: () => Promise<void>;
   refreshAccount: () => Promise<void>;
+  confirmProfilePhoto: (photoUrl: string) => void;
+  completePasswordChange: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -57,6 +69,41 @@ function statusCode(error: unknown): number | null {
   if (!error || typeof error !== "object") return null;
   const status = (error as { status?: unknown }).status;
   return typeof status === "number" ? status : null;
+}
+
+function isFirebaseTooManyRequests(error: unknown): boolean {
+  const pending: unknown[] = [error];
+  const visited = new Set<object>();
+
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      if (current.includes(firebaseTooManyRequestsCode)) return true;
+      continue;
+    }
+    if (!current || typeof current !== "object" || visited.has(current)) {
+      continue;
+    }
+
+    visited.add(current);
+    const candidate = current as {
+      code?: unknown;
+      message?: unknown;
+      data?: unknown;
+      cause?: unknown;
+      error?: unknown;
+    };
+    if (
+      candidate.code === firebaseTooManyRequestsCode ||
+      (typeof candidate.message === "string" &&
+        candidate.message.includes(firebaseTooManyRequestsCode))
+    ) {
+      return true;
+    }
+    pending.push(candidate.data, candidate.cause, candidate.error);
+  }
+
+  return false;
 }
 
 async function saveSession(session: AuthSessionResponse) {
@@ -146,6 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userId: session.userId,
       email: session.email,
       profile: session.profile,
+      requiresPasswordChange: session.requiresPasswordChange,
     });
     setSessionNotice(null);
     setStatus("signed-in");
@@ -167,15 +215,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [finishSignIn],
   );
 
+  // TODO: Check Firebase Console → Authentication → Sign-in method → Manage sign-in quota. Free tier is 100 sign-ins/hour/IP. For staging, use a separate Firebase project or move to Blaze plan.
   const login = useCallback(
     async (input: LoginAccountInput) => {
       try {
         await finishSignIn(await loginAccount(input));
       } catch (error) {
         throw new Error(
+          isFirebaseTooManyRequests(error)
+            ? tooManySignInAttemptsMessage
+            : apiMessage(
+                error,
+                "We couldn't sign you in. Check your connection and try again.",
+              ),
+        );
+      }
+    },
+    [finishSignIn],
+  );
+
+  const googleSignIn = useCallback(
+    async (input: GoogleSignInInput) => {
+      try {
+        const result = await googleSignInRequest(input);
+        if (!("needsProfile" in result)) {
+          await finishSignIn(result);
+        }
+        return result;
+      } catch (error) {
+        throw new Error(
           apiMessage(
             error,
-            "We couldn't sign you in. Check your connection and try again.",
+            "We couldn't complete Google sign-in. Check your connection and try again.",
           ),
         );
       }
@@ -219,6 +290,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount(currentAccount);
   }, []);
 
+  const confirmProfilePhoto = useCallback((photoUrl: string) => {
+    setAccount((current) => applyConfirmedProfilePhoto(current, photoUrl) ?? null);
+  }, []);
+
+  const completePasswordChange = useCallback(() => {
+    setAccount((current) =>
+      current ? { ...current, requiresPasswordChange: false } : current,
+    );
+  }, []);
+
   const value = useMemo(
     () => ({
       status,
@@ -226,13 +307,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionNotice,
       register,
       login,
+      googleSignIn,
       logout,
       retrySessionRestore,
       refreshAccount,
+      confirmProfilePhoto,
+      completePasswordChange,
     }),
     [
       account,
+      completePasswordChange,
+      confirmProfilePhoto,
       login,
+      googleSignIn,
       logout,
       refreshAccount,
       register,

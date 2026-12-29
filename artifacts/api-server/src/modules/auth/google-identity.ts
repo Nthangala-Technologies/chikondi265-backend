@@ -27,7 +27,7 @@ function configuredGoogleAudiences(): string[] {
 
 export async function verifyGoogleIdToken(
   idToken: string,
-  expectedNonce: string,
+  expectedNonce: string | null,
   options: VerificationOptions = {},
 ): Promise<VerifiedGoogleIdentity> {
   const audiences = options.audiences ?? configuredGoogleAudiences();
@@ -66,7 +66,7 @@ export async function verifyGoogleIdToken(
     email.length > 320 ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     payload.email_verified !== true ||
-    payload.nonce !== expectedNonce ||
+    (expectedNonce !== null && payload.nonce !== expectedNonce) ||
     (authorizedParty !== undefined && !audiences.includes(authorizedParty))
   ) {
     throw new ApiError(
@@ -80,10 +80,12 @@ export async function verifyGoogleIdToken(
     subject,
     email,
     givenName:
-      typeof payload.given_name === "string" ? payload.given_name.trim() : null,
+      typeof payload.given_name === "string"
+        ? payload.given_name.trim().slice(0, 50)
+        : null,
     familyName:
       typeof payload.family_name === "string"
-        ? payload.family_name.trim()
+        ? payload.family_name.trim().slice(0, 50)
         : null,
   };
 }

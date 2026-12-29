@@ -1,25 +1,32 @@
-import { Feather, Ionicons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   getGetConnectionsQueryKey,
+  getGetCurrentUserUnreadCountsQueryKey,
   getGetDiscoveryQueryKey,
   getGetIncomingLikesQueryKey,
   getGetNotificationsQueryKey,
+  type DiscoveryPage,
   useCreateBlock,
+  useGetConnections,
   useGetDiscovery,
   useRecordSwipe,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef } from 'react';
-import { Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, DeviceEventEmitter, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, imageFor } from '@/components/ui';
+import { OnlineIndicator } from '@/components/OnlineIndicator';
 import { useAuth } from '@/components/AuthProvider';
 import { useColors } from '@/hooks/useColors';
 import { useErrorModal } from '@/components/ErrorModal';
 import { toMobileProfile } from '@/utils/live-profile';
+import { swipeRejectionMessage } from '@/utils/swipe-error';
+import { DISCOVERY_CYCLE_PROFILE_REMOVED } from '@/utils/discovery-cycle';
 
 const cardShadowStyle = Platform.select({
   web: { boxShadow: '0px 12px 24px rgba(19,13,24,0.25)' },
@@ -51,9 +58,25 @@ export default function ProfileDetail() {
   const blockMutation = useCreateBlock();
   const progress = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
-  const apiProfile = discoveryQuery.data?.items.find(
+  const cycleProfile = queryClient
+    .getQueriesData<DiscoveryPage>({
+      queryKey: [
+        ...getGetDiscoveryQueryKey({ includeSwiped: true }),
+        viewerQueryId,
+      ],
+    })
+    .flatMap(([, page]) => page?.items ?? [])
+    .find((item) => item.userId === id && item.userId !== account?.userId);
+  const discoveryProfile = discoveryQuery.data?.items.find(
     (item) => item.userId === id && item.userId !== account?.userId,
-  );
+  ) ?? cycleProfile;
+  const connectionsQuery = useGetConnections({
+    query: { enabled: Boolean(account?.userId && !discoveryProfile) },
+  });
+  const connectedProfile = connectionsQuery.data?.find(
+    (connection) => connection.otherProfile?.userId === id,
+  )?.otherProfile;
+  const apiProfile = discoveryProfile ?? connectedProfile ?? undefined;
   const profile = apiProfile ? toMobileProfile(apiProfile) : undefined;
   const parsedOrigin = origin?.split(',').map(Number);
   const originFrame = parsedOrigin?.length === 4
@@ -152,15 +175,23 @@ export default function ProfileDetail() {
       { data: { targetUserId: profile.id, action: 'like' } },
       {
         onSuccess: () => {
+          DeviceEventEmitter.emit(
+            DISCOVERY_CYCLE_PROFILE_REMOVED,
+            profile.id,
+          );
           void Promise.all([
             queryClient.invalidateQueries({ queryKey: getGetDiscoveryQueryKey() }),
             queryClient.invalidateQueries({ queryKey: getGetConnectionsQueryKey() }),
             queryClient.invalidateQueries({ queryKey: getGetIncomingLikesQueryKey() }),
             queryClient.invalidateQueries({ queryKey: getGetNotificationsQueryKey() }),
+            queryClient.invalidateQueries({ queryKey: getGetCurrentUserUnreadCountsQueryKey() }),
           ]);
           closeProfile();
         },
-        onError: () => showError('We couldn’t save your like. Check your connection and try again.', 'Like not saved'),
+        onError: (error) => showError(
+          swipeRejectionMessage(error) ?? 'We couldn’t save your like. Check your connection and try again.',
+          'Like not saved',
+        ),
       },
     );
   };
@@ -171,11 +202,16 @@ export default function ProfileDetail() {
       { data: { blockedUserId: profile.id } },
       {
         onSuccess: () => {
+          DeviceEventEmitter.emit(
+            DISCOVERY_CYCLE_PROFILE_REMOVED,
+            profile.id,
+          );
           void Promise.all([
             queryClient.invalidateQueries({ queryKey: getGetDiscoveryQueryKey() }),
             queryClient.invalidateQueries({ queryKey: getGetConnectionsQueryKey() }),
             queryClient.invalidateQueries({ queryKey: getGetIncomingLikesQueryKey() }),
             queryClient.invalidateQueries({ queryKey: getGetNotificationsQueryKey() }),
+            queryClient.invalidateQueries({ queryKey: getGetCurrentUserUnreadCountsQueryKey() }),
           ]);
           closeProfile();
         },
@@ -206,7 +242,9 @@ export default function ProfileDetail() {
             top: cardTop,
             width: cardWidth,
             height: cardHeight,
-            backgroundColor: colors.card,
+            backgroundColor: colors.surfaceContainerHigh,
+            borderColor: colors.glassBorder,
+            borderWidth: 1,
           },
           animatedCardStyle,
         ]}
@@ -223,6 +261,12 @@ export default function ProfileDetail() {
                     accessible
                     accessibilityLabel={`${profile.name}'s profile photo`}
                   />
+                  {profile.online ? (
+                    <View style={styles.onlinePill}>
+                      <OnlineIndicator size={13} />
+                      <Text style={styles.onlineText}>Online now</Text>
+                    </View>
+                  ) : null}
                 </View>
                 <View style={styles.photoShade} />
                 <Pressable
@@ -300,6 +344,8 @@ const styles = StyleSheet.create({
   profileImage: { width: '100%', height: '100%' },
   livePhoto: { alignItems: 'center', justifyContent: 'center' },
   photoShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(22,14,27,0.08)' },
+  onlinePill: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(28,19,33,0.68)' },
+  onlineText: { color: '#fff', fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   closeButton: {
     position: 'absolute',
     top: 14,

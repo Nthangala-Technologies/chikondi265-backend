@@ -2,27 +2,35 @@
   "expo": {
     "name": "Chikondi265 App",
     "slug": "kupeza-wachikondi",
+    "scheme": "chikondi265",
     "owner": "symon265",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
-    "jsEngine": "hermes",
     "icon": "./assets/images/chikondi-app-icon.png",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#F8EFF3",
+      "resizeMode": "contain"
+    },
     "ios": {
       "supportsTablet": false,
       "infoPlist": {
-        "NSCameraUsageDescription": "Chikondi265 uses your camera to take profile photos.",
-        "NSPhotoLibraryUsageDescription": "Chikondi265 accesses your photos so you can choose a profile picture.",
-        "NSPhotoLibraryAddUsageDescription": "Chikondi265 saves photos you capture to your library."
+        "NSCameraUsageDescription": "Chikondi265 uses your camera to take a chat photo.",
+        "NSMicrophoneUsageDescription": "Chikondi265 uses your microphone to record a voice note."
       }
     },
     "android": {
-      "package": "com.anonymous.kupezawachikondimobile",
-      "enableProguardInReleaseBuilds": true,
-      "enableShrinkResources": true,
+      "package": "com.nodex.chikondi265",
+      "versionCode": 3,
       "permissions": [
         "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
@@ -45,7 +53,43 @@
       "expo-image",
       "expo-splash-screen",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": "Chikondi265 uses your camera to take a chat photo."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Chikondi265 uses your microphone to record a voice note.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": [
+              "armeabi-v7a",
+              "arm64-v8a"
+            ],
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ],
+      "./plugins/withAndroidAbiSplits",
+      "expo-web-browser",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.android-sign-in-not-configured"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -7,7 +7,7 @@
  */
 import type { RegisterProfileInput } from './registerProfileInput';
 
-export interface GoogleSignInInput {
+export type GoogleSignInInput = {
   /**
      * @minLength 20
      * @maxLength 8192
@@ -19,4 +19,17 @@ export interface GoogleSignInInput {
      */
   nonce: string;
   profile?: RegisterProfileInput;
-}
+} | {
+  /**
+     * @minLength 20
+     * @maxLength 8192
+     */
+  serverAuthCode: string;
+} | {
+  /**
+     * @minLength 32
+     * @maxLength 128
+     */
+  registrationToken: string;
+  profile: RegisterProfileInput;
+};

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { ProfileCompletenessPrompt } from '@/components/ProfileCompletenessPrompt';
 
 export type Profile = {
   id: string;
@@ -18,20 +19,25 @@ export type Profile = {
 };
 export type Match = { id: string; profileId: string; lastMessage: string; unread: number };
 export type ChatMessage = { id: string; text: string; sender: 'me' | 'them'; time: string };
-export type UserProfile = { name: string; age: number; location: string; bio: string; interests: string[]; intention: string; photo: string | number };
+export type UserProfile = { name: string; age: number; location: string; bio: string; interests: string[]; intention: string; gender: 'male' | 'female' | 'unspecified' | null; photo: string | number };
 
 export const profileImages = {
   chisomo: require('@/assets/images/profile-chisomo.jpg'),
   thoko: require('@/assets/images/profile-thoko.jpg'),
   mwayi: require('@/assets/images/profile-mwayi.jpg'),
   logo: require('@/assets/images/chikondi-logo.png'),
-  'woman-01': require('@/assets/images/profile-generated-woman-1.jpg'),
-  'woman-02': require('@/assets/images/profile-generated-woman-2.jpg'),
-  'woman-03': require('@/assets/images/profile-generated-woman-3.jpg'),
-  'man-01': require('@/assets/images/profile-generated-man-1.jpg'),
-  'man-02': require('@/assets/images/profile-generated-man-2.jpg'),
-  'man-03': require('@/assets/images/profile-generated-man-3.jpg'),
+  'woman-01': require('@/assets/images/avatar-default-female.png'),
+  'woman-02': require('@/assets/images/avatar-default-female.png'),
+  'woman-03': require('@/assets/images/avatar-default-female.png'),
+  'man-01': require('@/assets/images/avatar-default-male.png'),
+  'man-02': require('@/assets/images/avatar-default-male.png'),
+  'man-03': require('@/assets/images/avatar-default-male.png'),
 };
+
+export const defaultAvatarIds = [
+  'woman-01',
+  'man-01',
+] as const;
 
 export const generatedAvatarIds = [
   'woman-01',
@@ -52,6 +58,12 @@ export function defaultAvatarForUser(userId: string): GeneratedAvatarId {
   return generatedAvatarIds[hash % generatedAvatarIds.length];
 }
 
+export function defaultAvatarForGender(
+  gender: UserProfile['gender'] | undefined,
+): GeneratedAvatarId {
+  return gender === 'male' ? 'man-01' : 'woman-01';
+}
+
 export const profileSeed: Profile[] = [];
 
 const emptyUser: UserProfile = {
@@ -61,6 +73,7 @@ const emptyUser: UserProfile = {
   bio: '',
   interests: [],
   intention: '',
+  gender: null,
   photo: 'woman-01',
 };
 
@@ -86,7 +99,8 @@ function userFromAccount(account: ReturnType<typeof useAuth>['account']): UserPr
     bio: profile.bio,
     interests: profile.interests,
     intention: profile.intention,
-    photo: profile.photoUrl ?? profile.photoId ?? defaultAvatarForUser(account.userId),
+    gender: profile.gender ?? null,
+    photo: profile.photoUrl ?? defaultAvatarForGender(profile.gender),
   };
 }
 
@@ -101,6 +115,7 @@ type AppContextValue = {
   paused: boolean;
   premium: string;
   setUser: (user: UserProfile) => void;
+  markProfileUpdated: () => Promise<void>;
   actOnProfile: (id: string, action: 'like' | 'pass' | 'super') => void;
   sendMessage: (matchId: string, text: string) => void;
   setPaused: (paused: boolean) => void;
@@ -195,8 +210,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setChats((current) => ({ ...current, [matchId]: [...(current[matchId] ?? []), { id: Date.now().toString(), text: clean, sender: 'me', time: 'now' }] }));
   };
 
-  const value = useMemo(() => ({ hydrated, user, liked, passed, matches, chats, blocked, paused, premium, setUser, actOnProfile, sendMessage, setPaused, block: (id: string) => setBlocked((current) => [...new Set([...current, id])]), removeMatch: (id: string) => setMatches((current) => current.filter((match) => match.id !== id)), setPremium }), [blocked, chats, hydrated, liked, matches, passed, paused, premium, user]);
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const markProfileUpdated = async () => {
+    if (!accountId) return;
+    try {
+      await AsyncStorage.setItem(
+        `kupeza.profile.last-updated:${accountId}`,
+        Date.now().toString(),
+      );
+    } catch {
+      // Server updatedAt remains the fallback if local reminder storage is unavailable.
+    }
+  };
+
+  const value = useMemo(() => ({ hydrated, user, liked, passed, matches, chats, blocked, paused, premium, setUser, markProfileUpdated, actOnProfile, sendMessage, setPaused, block: (id: string) => setBlocked((current) => [...new Set([...current, id])]), removeMatch: (id: string) => setMatches((current) => current.filter((match) => match.id !== id)), setPremium }), [accountId, blocked, chats, hydrated, liked, matches, passed, paused, premium, user]);
+  return <AppContext.Provider value={value}>
+    {children}
+    {auth.account?.requiresPasswordChange ? null : <ProfileCompletenessPrompt />}
+  </AppContext.Provider>;
 }
 
 export function useApp() {

@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -19,6 +19,7 @@ type AnimatedDatePickerFieldProps = {
   onChange: (value: string) => void;
   testID: string;
   error?: string;
+  appearance?: 'default' | 'glass';
 };
 
 const MIN_YEAR = 1900;
@@ -82,11 +83,13 @@ export function AnimatedDatePickerField({
   onChange,
   testID,
   error,
+  appearance = 'default',
 }: AnimatedDatePickerFieldProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(0)).current;
   const [visible, setVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [draftDate, setDraftDate] = useState(getLatestAdultBirthDate);
   const [visibleMonth, setVisibleMonth] = useState(() =>
     startOfMonth(getLatestAdultBirthDate()),
@@ -98,6 +101,8 @@ export function AnimatedDatePickerField({
 
   const maxDate = getLatestAdultBirthDate();
   const minDate = new Date(MIN_YEAR, 0, 1);
+  const glass = appearance === 'glass';
+  const triggerActive = visible || focused;
   const useNativeDriver = Platform.OS !== 'web';
   const displayValue = parseDate(value);
   const daysInMonth = new Date(
@@ -198,8 +203,14 @@ export function AnimatedDatePickerField({
   ).filter((year) => year >= MIN_YEAR);
 
   return (
-    <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.mutedForeground }]}>
+    <View style={[styles.field, glass && styles.glassField]}>
+      <Text
+        style={[
+          styles.label,
+          glass && styles.glassLabel,
+          { color: glass ? colors.onGradient : colors.mutedForeground },
+        ]}
+      >
         {label}
       </Text>
       <Pressable
@@ -207,27 +218,66 @@ export function AnimatedDatePickerField({
         accessibilityLabel={`${label}${displayValue ? `, ${formatDisplayDate(displayValue)}` : ''}`}
         accessibilityHint="Opens an animated calendar"
         onPress={openPicker}
-        style={[
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={({ pressed }) => [
           styles.trigger,
+          glass && styles.glassTrigger,
           {
-            backgroundColor: colors.card,
-            borderColor: error ? colors.primary : colors.border,
+            backgroundColor: glass ? colors.glassInput : colors.card,
+            borderColor: error
+              ? glass
+                ? colors.onGradientErrorText
+                : colors.primary
+              : triggerActive && glass
+                ? colors.glassBorderFocused
+                : glass
+                  ? colors.glassBorder
+                  : colors.border,
+            opacity: pressed && glass ? 0.8 : 1,
           },
         ]}
         testID={testID}
       >
+        {glass ? (
+          <Feather
+            name="calendar"
+            size={18}
+            color={triggerActive ? colors.accent : colors.onGradientMuted}
+            style={styles.leadingIcon}
+          />
+        ) : null}
         <Text
           style={[
             styles.triggerText,
-            { color: displayValue ? colors.foreground : colors.mutedForeground },
+            glass && styles.glassTriggerText,
+            {
+              color: glass
+                ? displayValue
+                  ? colors.onGradient
+                  : colors.onGradientSubtle
+                : displayValue
+                  ? colors.foreground
+                  : colors.mutedForeground,
+            },
           ]}
         >
           {displayValue ? formatDisplayDate(displayValue) : 'Choose a date'}
         </Text>
-        <Feather name="calendar" size={19} color={colors.primary} />
+        <Feather
+          name={glass ? 'chevron-down' : 'calendar'}
+          size={19}
+          color={glass ? colors.accent : colors.primary}
+        />
       </Pressable>
       {error ? (
-        <Text accessibilityRole="alert" style={[styles.error, { color: colors.primary }]}>
+        <Text
+          accessibilityRole="alert"
+          style={[
+            styles.error,
+            { color: glass ? colors.onGradientErrorText : colors.primary },
+          ]}
+        >
           {error}
         </Text>
       ) : null}
@@ -248,15 +298,21 @@ export function AnimatedDatePickerField({
               accessibilityRole="button"
               accessibilityLabel="Close date picker"
               onPress={closePicker}
-              style={[StyleSheet.absoluteFill, styles.backdrop]}
+              style={[
+                StyleSheet.absoluteFill,
+                styles.backdrop,
+                glass && { backgroundColor: colors.overlay },
+              ]}
               testID={`${testID}-backdrop`}
             />
           </Animated.View>
           <Animated.View
             style={[
               styles.sheet,
+              glass && styles.glassSheet,
               {
-                backgroundColor: colors.card,
+                backgroundColor: glass ? colors.glassSurface : colors.card,
+                borderColor: glass ? colors.glassBorder : colors.border,
                 paddingBottom:
                   Math.max(insets.bottom, Platform.OS === 'web' ? 34 : 0) + 18,
                 opacity: progress,
@@ -277,11 +333,26 @@ export function AnimatedDatePickerField({
               },
             ]}
           >
-            <View style={[styles.grabber, { backgroundColor: colors.border }]} />
-            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
+            <View
+              style={[
+                styles.grabber,
+                { backgroundColor: glass ? colors.glassBorderFocused : colors.border },
+              ]}
+            />
+            <Text
+              style={[
+                styles.sheetTitle,
+                { color: glass ? colors.onGradient : colors.foreground },
+              ]}
+            >
               Select {label.toLowerCase()}
             </Text>
-            <Text style={[styles.dateSummary, { color: colors.mutedForeground }]}>
+            <Text
+              style={[
+                styles.dateSummary,
+                { color: glass ? colors.onGradientMuted : colors.mutedForeground },
+              ]}
+            >
               {formatDisplayDate(draftDate)}
             </Text>
 
@@ -309,7 +380,7 @@ export function AnimatedDatePickerField({
                 <Feather
                   name="chevron-left"
                   size={21}
-                  color={colors.foreground}
+                  color={glass ? colors.onGradient : colors.foreground}
                 />
               </Pressable>
               <Pressable
@@ -328,9 +399,17 @@ export function AnimatedDatePickerField({
                   }
                   setSelectingYear((current) => !current);
                 }}
-                style={styles.monthButton}
+                style={({ pressed }) => [
+                  styles.monthButton,
+                  pressed && glass && styles.pressed,
+                ]}
               >
-                <Text style={[styles.monthTitle, { color: colors.foreground }]}>
+                <Text
+                  style={[
+                    styles.monthTitle,
+                    { color: glass ? colors.onGradient : colors.foreground },
+                  ]}
+                >
                   {selectingYear
                     ? `${yearPageStart}–${Math.min(yearPageStart + 11, maxDate.getFullYear())}`
                     : `${MONTH_NAMES[visibleMonth.getMonth()]} ${visibleMonth.getFullYear()}`}
@@ -338,7 +417,7 @@ export function AnimatedDatePickerField({
                 <Feather
                   name={selectingYear ? 'chevron-down' : 'chevron-up'}
                   size={15}
-                  color={colors.mutedForeground}
+                  color={glass ? colors.onGradientMuted : colors.mutedForeground}
                 />
               </Pressable>
               <Pressable
@@ -364,7 +443,7 @@ export function AnimatedDatePickerField({
                 <Feather
                   name="chevron-right"
                   size={21}
-                  color={colors.foreground}
+                  color={glass ? colors.onGradient : colors.foreground}
                 />
               </Pressable>
             </View>
@@ -384,7 +463,10 @@ export function AnimatedDatePickerField({
                       onPress={() => chooseYear(year)}
                       style={[
                         styles.yearCell,
-                        selected && { backgroundColor: colors.primary },
+                        selected && {
+                          backgroundColor: glass ? colors.accent : colors.primary,
+                          borderColor: glass ? colors.accent : 'transparent',
+                        },
                       ]}
                       testID={`${testID}-year-${year}`}
                     >
@@ -393,10 +475,16 @@ export function AnimatedDatePickerField({
                           styles.dayText,
                           {
                             color: selected
-                              ? colors.primaryForeground
+                              ? glass
+                                ? colors.accentForeground
+                                : colors.primaryForeground
                               : disabled
-                                ? colors.mutedForeground
-                                : colors.foreground,
+                                ? glass
+                                  ? colors.onGradientMuted
+                                  : colors.mutedForeground
+                                : glass
+                                  ? colors.onGradient
+                                  : colors.foreground,
                             opacity: disabled ? 0.4 : 1,
                           },
                         ]}
@@ -413,7 +501,14 @@ export function AnimatedDatePickerField({
                   {WEEKDAYS.map((weekday, index) => (
                     <Text
                       key={`${weekday}-${index}`}
-                      style={[styles.weekday, { color: colors.mutedForeground }]}
+                      style={[
+                        styles.weekday,
+                        {
+                          color: glass
+                            ? colors.onGradientMuted
+                            : colors.mutedForeground,
+                        },
+                      ]}
                     >
                       {weekday}
                     </Text>
@@ -434,9 +529,13 @@ export function AnimatedDatePickerField({
                         accessibilityState={{ selected, disabled }}
                         disabled={disabled}
                         onPress={() => setDraftDate(date)}
-                        style={[
+                        style={({ pressed }) => [
                           styles.dayCell,
-                          selected && { backgroundColor: colors.primary },
+                          selected && {
+                            backgroundColor: glass ? colors.accent : colors.primary,
+                            borderColor: glass ? colors.accent : 'transparent',
+                          },
+                          pressed && glass && styles.pressed,
                         ]}
                         testID={`${testID}-day-${toDateKey(date)}`}
                       >
@@ -445,8 +544,12 @@ export function AnimatedDatePickerField({
                             styles.dayText,
                             {
                               color: selected
-                                ? colors.primaryForeground
-                                : colors.foreground,
+                                ? glass
+                                  ? colors.accentForeground
+                                  : colors.primaryForeground
+                                : glass
+                                  ? colors.onGradient
+                                  : colors.foreground,
                               opacity: disabled ? 0.35 : 1,
                             },
                           ]}
@@ -464,10 +567,23 @@ export function AnimatedDatePickerField({
               <Pressable
                 accessibilityRole="button"
                 onPress={closePicker}
-                style={[styles.actionButton, { borderColor: colors.border }]}
+                style={({ pressed }) => [
+                  styles.actionButton,
+                  glass && styles.glassActionButton,
+                  {
+                    borderColor: glass ? colors.glassBorder : colors.border,
+                    backgroundColor: glass ? colors.glassInput : 'transparent',
+                    opacity: pressed && glass ? 0.8 : 1,
+                  },
+                ]}
                 testID={`${testID}-cancel`}
               >
-                <Text style={[styles.actionText, { color: colors.foreground }]}>
+                <Text
+                  style={[
+                    styles.actionText,
+                    { color: glass ? colors.onGradient : colors.foreground },
+                  ]}
+                >
                   Cancel
                 </Text>
               </Pressable>
@@ -477,14 +593,17 @@ export function AnimatedDatePickerField({
                 style={[
                   styles.actionButton,
                   styles.confirmButton,
-                  { backgroundColor: colors.primary },
+                  {
+                    backgroundColor: glass ? colors.accent : colors.primary,
+                    borderColor: glass ? colors.accent : 'transparent',
+                  },
                 ]}
                 testID={`${testID}-confirm`}
               >
                 <Text
                   style={[
                     styles.actionText,
-                    { color: colors.primaryForeground },
+                    { color: glass ? colors.accentForeground : colors.primaryForeground },
                   ]}
                 >
                   Use date
@@ -501,6 +620,8 @@ export function AnimatedDatePickerField({
 const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  glassField: { gap: 7 },
+  glassLabel: { fontSize: 13 },
   trigger: {
     minHeight: 52,
     borderRadius: 15,
@@ -511,6 +632,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   triggerText: { fontFamily: 'Inter_400Regular', fontSize: 15 },
+  glassTrigger: {
+    minHeight: 54,
+    borderRadius: 20,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 14,
+  },
+  glassTriggerText: { flex: 1, minHeight: 52, textAlignVertical: 'center' },
+  leadingIcon: { marginRight: 10 },
   error: { fontSize: 12, lineHeight: 17, marginTop: 2 },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(23, 14, 24, 0.48)' },
@@ -523,6 +652,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 12,
   },
+  glassSheet: { borderWidth: 1 },
   grabber: {
     width: 42,
     height: 4,
@@ -598,6 +728,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 14,
   },
+  glassActionButton: { borderRadius: 20 },
   confirmButton: { borderColor: 'transparent' },
   actionText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  pressed: { opacity: 0.78 },
 });

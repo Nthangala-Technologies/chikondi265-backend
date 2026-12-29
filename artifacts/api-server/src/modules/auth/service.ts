@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
 import type { RegisterProfileInput } from "@workspace/api-zod";
 import {
   authSessionsTable,
   db,
+  googleRegistrationChallengesTable,
   profilesTable,
   usersTable,
 } from "@workspace/db";
@@ -471,6 +472,154 @@ export async function signInWithGoogleIdentity(
         409,
         "CONFLICT",
         "This email was used to create another account. Sign in again to link it.",
+      );
+    }
+    if (isUsernameUniqueViolation(error)) {
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        "A profile with this username already exists.",
+        { username: ["Choose a different username."] },
+      );
+    }
+    throw error;
+  }
+}
+
+function hashGoogleRegistrationToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export async function createGoogleRegistrationChallenge(
+  identity: VerifiedGoogleIdentity,
+): Promise<string> {
+  const now = new Date();
+  const registrationToken = randomBytes(32).toString("base64url");
+  await db
+    .delete(googleRegistrationChallengesTable)
+    .where(lte(googleRegistrationChallengesTable.expiresAt, now));
+  await db.insert(googleRegistrationChallengesTable).values({
+    tokenHash: hashGoogleRegistrationToken(registrationToken),
+    googleSubject: identity.subject,
+    email: identity.email,
+    firstName: identity.givenName,
+    lastName: identity.familyName,
+    expiresAt: new Date(now.getTime() + 5 * 60 * 1000),
+  });
+  return registrationToken;
+}
+
+export async function completeGoogleRegistration(
+  registrationToken: string,
+  profileInput: RegisterProfileInput,
+) {
+  const profile = normalizeProfile(profileInput);
+  if (!isAtLeast18(profile.birthDate)) {
+    throw new ApiError(
+      400,
+      "BAD_REQUEST",
+      "You must be at least 18 to create an account.",
+    );
+  }
+
+  const tokenHash = hashGoogleRegistrationToken(registrationToken);
+  const now = new Date();
+  try {
+    return await db.transaction(async (transaction) => {
+      const [challenge] = await transaction
+        .select()
+        .from(googleRegistrationChallengesTable)
+        .where(
+          and(
+            eq(googleRegistrationChallengesTable.tokenHash, tokenHash),
+            gt(googleRegistrationChallengesTable.expiresAt, now),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (!challenge) {
+        throw new ApiError(
+          401,
+          "UNAUTHENTICATED",
+          "Google sign-in expired. Please choose your account again.",
+        );
+      }
+
+      const [existingAccount] = await transaction
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(
+          or(
+            eq(usersTable.email, challenge.email),
+            and(
+              eq(usersTable.authProvider, "google"),
+              eq(usersTable.authSubject, challenge.googleSubject),
+            ),
+          ),
+        )
+        .limit(1);
+      if (existingAccount) {
+        throw new ApiError(
+          409,
+          "CONFLICT",
+          "This Google sign-in changed while your profile was being completed. Please start again.",
+        );
+      }
+
+      const [user] = await transaction
+        .insert(usersTable)
+        .values({
+          authProvider: "google",
+          authSubject: challenge.googleSubject,
+          email: challenge.email,
+          phone: null,
+          passwordHash: null,
+        })
+        .returning({ id: usersTable.id, email: usersTable.email });
+      const [savedProfile] = await transaction
+        .insert(profilesTable)
+        .values({
+          userId: user.id,
+          ...profile,
+          username: createRegistrationUsername(
+            profileInput.firstName,
+            profileInput.lastName,
+          ),
+        })
+        .returning();
+
+      const token = createSessionToken();
+      const sessionTokenHash = hashSessionToken(token);
+      const expiresAt = sessionExpiry();
+      await transaction.insert(authSessionsTable).values({
+        tokenHash: sessionTokenHash,
+        userId: user.id,
+        expiresAt,
+      });
+      await transaction
+        .delete(googleRegistrationChallengesTable)
+        .where(eq(googleRegistrationChallengesTable.tokenHash, tokenHash));
+
+      return {
+        token,
+        expiresAt,
+        userId: user.id,
+        email: user.email,
+        profile: {
+          ...savedProfile,
+          hasPhoto: false,
+          photoId: defaultAvatarForGender(savedProfile.gender),
+          photoUrl: null,
+        },
+        requiresPasswordChange: false,
+      };
+    });
+  } catch (error) {
+    if (isEmailUniqueViolation(error)) {
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        "This email is already used by an account. Sign in again to link it.",
       );
     }
     if (isUsernameUniqueViolation(error)) {

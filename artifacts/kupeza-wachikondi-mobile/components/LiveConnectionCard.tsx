@@ -1,11 +1,13 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import type { Connection } from '@workspace/api-client-react';
 import { router } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { UnlockChatButton } from '@/components/UnlockChatButton';
 import { defaultAvatarForUser } from '@/components/AppProvider';
-import { PhotoAvatar } from '@/components/ui';
+import { UnreadBadge } from '@/components/UnreadBadge';
+import { OnlineIndicator } from '@/components/OnlineIndicator';
+import { Button, PhotoAvatar } from '@/components/ui';
+import { chatAccessFor } from '@/utils/chat-access';
 import { useColors } from '@/hooks/useColors';
 
 type Props = {
@@ -16,14 +18,20 @@ type Props = {
 export function LiveConnectionCard({ connection, mode }: Props) {
   const colors = useColors();
   const profile = connection.otherProfile;
-  const chatEnabled = connection.chatEnabledAt !== null;
+  const access = chatAccessFor(connection);
+  const chatEnabled = access === 'available';
   const name = profile?.displayName ?? 'Profile unavailable';
-  const preview = connection.lastMessage?.body ?? (chatEnabled ? 'Say hi' : 'Unlock chat to start messaging');
-  const messageTime = connection.lastMessage
+  const preview = (chatEnabled && connection.lastMessage?.body) ||
+    (chatEnabled ? 'Say hi' : access === 'unavailable' ? 'Chat unavailable' : 'Subscription required');
+  const messageTime = chatEnabled && connection.lastMessage
     ? formatLastMessageTime(connection.lastMessage.createdAt)
     : '';
   const openChat = () => {
-    if (!profile || !chatEnabled) return;
+    if (!profile || access === 'unavailable') return;
+    if (!chatEnabled) {
+      router.push('/subscriptions');
+      return;
+    }
     router.push({
       pathname: '/chat/[matchId]',
       params: { matchId: connection.id },
@@ -31,12 +39,20 @@ export function LiveConnectionCard({ connection, mode }: Props) {
   };
 
   const row = (
-    <View style={styles.row}>
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
       {profile ? (
-        <PhotoAvatar
-          photo={profile.photoUrl ?? profile.photoId ?? defaultAvatarForUser(profile.userId)}
-          size={52}
-        />
+        <View style={styles.avatarWrap}>
+          <PhotoAvatar
+            photo={profile.photoUrl ?? profile.photoId ?? defaultAvatarForUser(profile.userId)}
+            size={52}
+          />
+          {profile.is_online ? <OnlineIndicator size={13} style={styles.onlineDot} /> : null}
+        </View>
       ) : (
         <View style={[styles.avatar, { backgroundColor: colors.surfaceVariant }]}>
           <Feather name="user" size={20} color={colors.onSurfaceVariant} />
@@ -47,6 +63,9 @@ export function LiveConnectionCard({ connection, mode }: Props) {
           <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>
             {name}
           </Text>
+          {mode === 'matches' && connection.isNew ? (
+            <UnreadBadge count={1} label="new match" />
+          ) : null}
           {messageTime ? (
             <Text style={[styles.timestamp, { color: colors.onSurfaceVariant }]}>
               {messageTime}
@@ -66,18 +85,16 @@ export function LiveConnectionCard({ connection, mode }: Props) {
         </Text>
       </View>
       {mode === 'matches' ? (
-        <UnlockChatButton
-          connectionId={connection.id}
-          chatEnabled={chatEnabled}
-          disabled={!profile}
-          onOpenChat={openChat}
+        <Button
+          disabled={!profile || access === 'unavailable'}
+          onPress={openChat}
           testID={`button-chat-${connection.id}`}
-          compact
-        />
+        >
+          {chatEnabled ? 'Open chat' : access === 'unavailable' ? 'Unavailable' : 'View plans'}
+        </Button>
       ) : !chatEnabled ? (
         <Feather name="lock" size={20} color={colors.onSurfaceVariant} />
       ) : null}
-      <View style={[styles.divider, { backgroundColor: colors.divider }]} />
     </View>
   );
 
@@ -88,7 +105,8 @@ export function LiveConnectionCard({ connection, mode }: Props) {
       accessibilityLabel={`${name}, ${preview}`}
       android_ripple={{ color: colors.ripple }}
       onPress={openChat}
-      disabled={!profile}
+      disabled={!profile || access === 'unavailable'}
+      style={({ pressed }) => [pressed && { opacity: 0.78 }]}
       testID={`button-message-${connection.id}`}
     >
       {row}
@@ -98,13 +116,15 @@ export function LiveConnectionCard({ connection, mode }: Props) {
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 76,
+    minHeight: 78,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
+    gap: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    position: 'relative',
+    marginBottom: 10,
+    borderWidth: 1,
+    borderRadius: 20,
   },
   avatar: {
     width: 52,
@@ -113,6 +133,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarWrap: { width: 52, height: 52 },
+  onlineDot: { position: 'absolute', right: 0, bottom: 0 },
   copy: { flex: 1, minWidth: 0, gap: 4 },
   titleRow: {
     flexDirection: 'row',
@@ -124,7 +146,6 @@ const styles = StyleSheet.create({
   timestamp: { fontSize: 12 },
   preview: { fontSize: 14, lineHeight: 18 },
   emptyPreview: { fontStyle: 'italic' },
-  divider: { position: 'absolute', left: 72, right: 0, bottom: 0, height: 1 },
 });
 
 function formatLastMessageTime(value: string): string {

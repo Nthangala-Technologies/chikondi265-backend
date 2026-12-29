@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import React, { useRef, useState } from 'react';
 import {
   Animated,
@@ -89,6 +89,7 @@ type CommonProps = {
   testID: string;
   error?: string;
   placeholder?: string;
+  appearance?: 'default' | 'glass';
 };
 
 type SinglePickerProps = CommonProps & {
@@ -114,8 +115,11 @@ export function AnimatedDistrictPickerField(
   const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(0)).current;
   const [visible, setVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [activeRegion, setActiveRegion] = useState('All');
   const [draftDistricts, setDraftDistricts] = useState<string[]>([]);
+  const glass = props.appearance === 'glass';
+  const triggerActive = visible || focused;
   const isMultiple = props.mode === 'multiple';
   const selectedDistricts = isMultiple
     ? props.value
@@ -185,8 +189,14 @@ export function AnimatedDistrictPickerField(
     : selectedDistricts[0] || props.placeholder || 'Choose a district';
 
   return (
-    <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.mutedForeground }]}>
+    <View style={[styles.field, glass && styles.glassField]}>
+      <Text
+        style={[
+          styles.label,
+          glass && styles.glassLabel,
+          { color: glass ? colors.onGradient : colors.mutedForeground },
+        ]}
+      >
         {props.label}
       </Text>
       <Pressable
@@ -194,22 +204,46 @@ export function AnimatedDistrictPickerField(
         accessibilityLabel={`${props.label}: ${selectionLabel}`}
         accessibilityHint="Opens an animated list of Malawi districts"
         onPress={openPicker}
-        style={[
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={({ pressed }) => [
           styles.trigger,
+          glass && styles.glassTrigger,
           {
-            backgroundColor: colors.card,
-            borderColor: props.error ? colors.primary : colors.border,
+            backgroundColor: glass ? colors.glassInput : colors.card,
+            borderColor: props.error
+              ? glass
+                ? colors.onGradientErrorText
+                : colors.primary
+              : triggerActive && glass
+                ? colors.glassBorderFocused
+                : glass
+                  ? colors.glassBorder
+                  : colors.border,
+            opacity: pressed && glass ? 0.8 : 1,
           },
         ]}
         testID={props.testID}
       >
+        {glass ? (
+          <Feather
+            name="map-pin"
+            size={18}
+            color={triggerActive ? colors.accent : colors.onGradientMuted}
+            style={styles.leadingIcon}
+          />
+        ) : null}
         <Text
           numberOfLines={1}
           style={[
             styles.triggerText,
+            glass && styles.glassTriggerText,
             {
-              color:
-                selectedDistricts.length > 0
+              color: glass
+                ? selectedDistricts.length > 0
+                  ? colors.onGradient
+                  : colors.onGradientSubtle
+                : selectedDistricts.length > 0
                   ? colors.foreground
                   : colors.mutedForeground,
             },
@@ -217,10 +251,20 @@ export function AnimatedDistrictPickerField(
         >
           {selectionLabel}
         </Text>
-        <Feather name="map-pin" size={18} color={colors.primary} />
+        <Feather
+          name={glass ? 'chevron-down' : 'map-pin'}
+          size={18}
+          color={glass ? colors.accent : colors.primary}
+        />
       </Pressable>
       {props.error ? (
-        <Text accessibilityRole="alert" style={[styles.error, { color: colors.primary }]}>
+        <Text
+          accessibilityRole="alert"
+          style={[
+            styles.error,
+            { color: glass ? colors.onGradientErrorText : colors.primary },
+          ]}
+        >
           {props.error}
         </Text>
       ) : null}
@@ -241,15 +285,21 @@ export function AnimatedDistrictPickerField(
               accessibilityRole="button"
               accessibilityLabel="Close district selector"
               onPress={closePicker}
-              style={[StyleSheet.absoluteFill, styles.backdrop]}
+              style={[
+                StyleSheet.absoluteFill,
+                styles.backdrop,
+                glass && { backgroundColor: colors.overlay },
+              ]}
               testID={`${props.testID}-backdrop`}
             />
           </Animated.View>
           <Animated.View
             style={[
               styles.sheet,
+              glass && styles.glassSheet,
               {
-                backgroundColor: colors.card,
+                backgroundColor: glass ? colors.glassSurface : colors.card,
+                borderColor: glass ? colors.glassBorder : colors.border,
                 paddingBottom:
                   Math.max(insets.bottom, Platform.OS === 'web' ? 34 : 0) + 16,
                 opacity: progress,
@@ -270,11 +320,26 @@ export function AnimatedDistrictPickerField(
               },
             ]}
           >
-            <View style={[styles.grabber, { backgroundColor: colors.border }]} />
-            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
+            <View
+              style={[
+                styles.grabber,
+                { backgroundColor: glass ? colors.glassBorderFocused : colors.border },
+              ]}
+            />
+            <Text
+              style={[
+                styles.sheetTitle,
+                { color: glass ? colors.onGradient : colors.foreground },
+              ]}
+            >
               Choose {isMultiple ? 'districts' : 'a district'}
             </Text>
-            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
+            <Text
+              style={[
+                styles.subtitle,
+                { color: glass ? colors.onGradientMuted : colors.mutedForeground },
+              ]}
+            >
               Malawi · 28 districts
             </Text>
 
@@ -287,11 +352,24 @@ export function AnimatedDistrictPickerField(
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     onPress={() => setActiveRegion(region)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.regionChip,
+                      glass && styles.glassChip,
                       {
-                        backgroundColor: active ? colors.primary : colors.muted,
+                        backgroundColor: glass
+                          ? active
+                            ? colors.accent
+                            : colors.glassInput
+                          : active
+                            ? colors.primary
+                            : colors.muted,
+                        borderColor: glass
+                          ? active
+                            ? colors.accent
+                            : colors.glassBorder
+                          : 'transparent',
                       },
+                      pressed && glass && styles.pressed,
                     ]}
                     testID={`${props.testID}-region-${region.toLowerCase()}`}
                   >
@@ -300,8 +378,12 @@ export function AnimatedDistrictPickerField(
                         styles.regionText,
                         {
                           color: active
-                            ? colors.primaryForeground
-                            : colors.foreground,
+                            ? glass
+                              ? colors.accentForeground
+                              : colors.primaryForeground
+                            : glass
+                              ? colors.onGradient
+                              : colors.foreground,
                         },
                       ]}
                     >
@@ -320,7 +402,12 @@ export function AnimatedDistrictPickerField(
             >
               {filteredGroups.map((group) => (
                 <View key={group.region}>
-                  <Text style={[styles.regionHeading, { color: colors.mutedForeground }]}>
+                  <Text
+                    style={[
+                      styles.regionHeading,
+                      { color: glass ? colors.onGradientMuted : colors.mutedForeground },
+                    ]}
+                  >
                     {REGION_NAME[group.shortName]}
                   </Text>
                   <View style={styles.districtGrid}>
@@ -336,16 +423,26 @@ export function AnimatedDistrictPickerField(
                           accessibilityLabel={district}
                           accessibilityState={{ selected }}
                           onPress={() => chooseDistrict(district)}
-                          style={[
+                          style={({ pressed }) => [
                             styles.districtRow,
+                            glass && styles.glassDistrictRow,
                             {
-                              backgroundColor: selected
-                                ? colors.secondary
-                                : colors.background,
-                              borderColor: selected
-                                ? colors.primary
-                                : colors.border,
+                              backgroundColor: glass
+                                ? selected
+                                  ? colors.accent
+                                  : colors.glassInput
+                                : selected
+                                  ? colors.secondary
+                                  : colors.background,
+                              borderColor: glass
+                                ? selected
+                                  ? colors.accent
+                                  : colors.glassBorder
+                                : selected
+                                  ? colors.primary
+                                  : colors.border,
                             },
+                            pressed && glass && styles.pressed,
                           ]}
                           testID={`${props.testID}-district-${district.toLowerCase().replaceAll(' ', '-')}`}
                         >
@@ -353,9 +450,13 @@ export function AnimatedDistrictPickerField(
                             style={[
                               styles.districtName,
                               {
-                                color: selected
-                                  ? colors.secondaryForeground
-                                  : colors.foreground,
+                                color: glass
+                                  ? selected
+                                    ? colors.accentForeground
+                                    : colors.onGradient
+                                  : selected
+                                    ? colors.secondaryForeground
+                                    : colors.foreground,
                               },
                             ]}
                           >
@@ -364,7 +465,15 @@ export function AnimatedDistrictPickerField(
                           <Feather
                             name={selected ? 'check-circle' : 'circle'}
                             size={19}
-                            color={selected ? colors.primary : colors.border}
+                            color={
+                              glass
+                                ? selected
+                                  ? colors.accentForeground
+                                  : colors.onGradientMuted
+                                : selected
+                                  ? colors.primary
+                                  : colors.border
+                            }
                           />
                         </Pressable>
                       );
@@ -379,10 +488,23 @@ export function AnimatedDistrictPickerField(
                 <Pressable
                   accessibilityRole="button"
                   onPress={closePicker}
-                  style={[styles.actionButton, { borderColor: colors.border }]}
+                  style={({ pressed }) => [
+                    styles.actionButton,
+                    glass && styles.glassActionButton,
+                    {
+                      borderColor: glass ? colors.glassBorder : colors.border,
+                      backgroundColor: glass ? colors.glassInput : 'transparent',
+                      opacity: pressed && glass ? 0.8 : 1,
+                    },
+                  ]}
                   testID={`${props.testID}-cancel`}
                 >
-                  <Text style={[styles.actionText, { color: colors.foreground }]}>
+                  <Text
+                    style={[
+                      styles.actionText,
+                      { color: glass ? colors.onGradient : colors.foreground },
+                    ]}
+                  >
                     Cancel
                   </Text>
                 </Pressable>
@@ -392,14 +514,17 @@ export function AnimatedDistrictPickerField(
                   style={[
                     styles.actionButton,
                     styles.applyButton,
-                    { backgroundColor: colors.primary },
+                    {
+                      backgroundColor: glass ? colors.accent : colors.primary,
+                      borderColor: glass ? colors.accent : 'transparent',
+                    },
                   ]}
                   testID={`${props.testID}-apply`}
                 >
                   <Text
                     style={[
                       styles.actionText,
-                      { color: colors.primaryForeground },
+                      { color: glass ? colors.accentForeground : colors.primaryForeground },
                     ]}
                   >
                     Apply {draftDistricts.length ? `(${draftDistricts.length})` : ''}
@@ -417,6 +542,8 @@ export function AnimatedDistrictPickerField(
 const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  glassField: { gap: 7 },
+  glassLabel: { fontSize: 13 },
   trigger: {
     minHeight: 52,
     borderRadius: 15,
@@ -428,6 +555,14 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   triggerText: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 15 },
+  glassTrigger: {
+    minHeight: 54,
+    borderRadius: 20,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 14,
+  },
+  glassTriggerText: { minHeight: 52, textAlignVertical: 'center' },
+  leadingIcon: { marginRight: 10 },
   error: { fontSize: 12, lineHeight: 17, marginTop: 2 },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(23, 14, 24, 0.48)' },
@@ -441,6 +576,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
   },
+  glassSheet: { borderWidth: 1 },
   grabber: {
     width: 42,
     height: 4,
@@ -473,6 +609,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 8,
   },
+  glassChip: { borderWidth: 1, borderRadius: 20, minHeight: 38 },
   regionText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   districtList: { flexShrink: 1, minHeight: 160 },
   districtContent: { paddingBottom: 4 },
@@ -496,6 +633,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 5,
   },
+  glassDistrictRow: { borderRadius: 18, minHeight: 48 },
   districtName: { flexShrink: 1, fontFamily: 'Inter_500Medium', fontSize: 13 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   actionButton: {
@@ -506,6 +644,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 14,
   },
+  glassActionButton: { borderRadius: 20 },
   applyButton: { borderColor: 'transparent' },
   actionText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  pressed: { opacity: 0.78 },
 });

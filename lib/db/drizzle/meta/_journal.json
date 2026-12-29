@@ -134,6 +134,27 @@
       "when": 1798014694727,
       "tag": "0018_superb_stone_men",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798473955399,
+      "tag": "0019_wise_saracen",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798540541806,
+      "tag": "0020_dusty_thunderbolt_ross",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798540575159,
+      "tag": "0021_bumpy_deadpool",
+      "breakpoints": true
     }
   ]
 }

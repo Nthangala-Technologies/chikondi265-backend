@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import {
   getGetCurrentPreferencesQueryKey,
   getGetDiscoveryQueryKey,
@@ -7,7 +7,7 @@ import {
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, DeviceEventEmitter, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Button, Chip, Header, Shell } from '@/components/ui';
 import {
@@ -18,6 +18,10 @@ import {
 import { useColors } from '@/hooks/useColors';
 import { useErrorModal } from '@/components/ErrorModal';
 import { INTENTION_OPTIONS, type Intention } from '@/utils/intentions';
+import {
+  DISCOVERY_CYCLE_PAGE_SIZE,
+  DISCOVERY_FILTERS_CHANGED,
+} from '@/utils/discovery-cycle';
 
 export default function FiltersScreen() {
   const colors = useColors();
@@ -70,10 +74,17 @@ export default function FiltersScreen() {
           interests: splitValues(interests),
         },
       });
+      const cycleQueryKey = getGetDiscoveryQueryKey({
+        limit: DISCOVERY_CYCLE_PAGE_SIZE,
+        includeSwiped: true,
+      });
+      await queryClient.cancelQueries({ queryKey: cycleQueryKey });
+      queryClient.removeQueries({ queryKey: cycleQueryKey });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getGetCurrentPreferencesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetDiscoveryQueryKey() }),
       ]);
+      DeviceEventEmitter.emit(DISCOVERY_FILTERS_CHANGED);
       router.back();
     } catch {
       showError('We couldn’t save your preferences. Check your connection and try again.', 'Could not save preferences');

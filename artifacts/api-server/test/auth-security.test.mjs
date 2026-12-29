@@ -12,6 +12,11 @@ import {
 import { ApiError } from "../src/middleware/error-handler.ts";
 import { assertValidRegistrationPassword } from "../src/modules/auth/registration-validation.ts";
 import { isAtLeast18 } from "../src/modules/profiles/age-policy.ts";
+import {
+  ChangeCurrentPasswordBody,
+  LoginAccountBody,
+  RegisterAccountBody,
+} from "@workspace/api-zod";
 
 test("weak registration passwords fail with HTTP 400 and password field errors", () => {
   assert.throws(
@@ -20,6 +25,28 @@ test("weak registration passwords fail with HTTP 400 and password field errors",
       error instanceof ApiError &&
       error.statusCode === 400 &&
       Boolean(error.fieldErrors?.password?.length),
+  );
+});
+
+test("registration, login, and password change accept 8 characters and reject 7", () => {
+  const validPassword = "Abcdef1!";
+  const invalidPassword = "Abcde1!";
+  const passwordSchemas = [
+    RegisterAccountBody.shape.password,
+    LoginAccountBody.shape.password,
+    ChangeCurrentPasswordBody.shape.newPassword,
+  ];
+
+  for (const schema of passwordSchemas) {
+    assert.equal(schema.safeParse(validPassword).success, true);
+    assert.equal(schema.safeParse(invalidPassword).success, false);
+  }
+
+  assert.doesNotThrow(() => assertValidRegistrationPassword(validPassword));
+  assert.throws(() => assertValidRegistrationPassword(invalidPassword), (error) =>
+    error instanceof ApiError &&
+    error.statusCode === 400 &&
+    error.fieldErrors?.password?.includes("Use at least 8 characters."),
   );
 });
 

@@ -14,7 +14,7 @@ export function toMobileProfile(profile: PublicProfile): Profile {
     photo: profile.photoUrl ?? profile.photoId ?? defaultAvatarForUser(profile.userId),
     verified: profile.verificationStatus === 'verified',
     likedYou: false,
-    online: false,
+    online: profile.is_online,
   };
 }
 

@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import React, {
   createContext,
   useCallback,
@@ -74,8 +74,8 @@ function ErrorModal({ visible, title, message, onClose }: ErrorModalProps) {
           style={[
             styles.card,
             {
-              backgroundColor: colors.card,
-              borderColor: `${colors.destructive}33`,
+              backgroundColor: colors.surfaceContainerHigh,
+              borderColor: colors.glassBorder,
               opacity,
               transform: [{ scale }],
             },
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff0ef',
+    backgroundColor: 'rgba(242, 120, 136, 0.22)',
     marginBottom: 15,
   },
   title: {

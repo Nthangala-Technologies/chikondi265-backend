@@ -1,31 +1,38 @@
 import {
   getGetConnectionsQueryKey,
+  getGetCurrentUserQueryKey,
   getGetDiscoveryQueryKey,
   getGetIncomingLikesQueryKey,
   getGetNotificationsQueryKey,
   saveCurrentUserProfile,
   uploadCurrentUserPhoto,
+  type CurrentUserResponse,
 } from '@workspace/api-client-react';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { File as ExpoFile } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
-  defaultAvatarForUser,
-  generatedAvatarIds,
+  defaultAvatarForGender,
   profileImages,
-  type GeneratedAvatarId,
+  useApp,
 } from '@/components/AppProvider';
 import { useAuth } from '@/components/AuthProvider';
 import { Header, imageFor, Shell } from '@/components/ui';
 import { useColors } from '@/hooks/useColors';
-import { useErrorModal } from '@/components/ErrorModal';
+import { applyConfirmedProfilePhoto } from '@/utils/profile-photo-state';
 
 const photoMimeTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 type PhotoMimeType = (typeof photoMimeTypes)[number];
+type PendingPhoto = {
+  file: Blob;
+  mimeType: PhotoMimeType;
+  previewUri: string;
+};
+const maxPhotoBytes = 5 * 1024 * 1024;
 
 function isPhotoMimeType(value: string): value is PhotoMimeType {
   return photoMimeTypes.includes(value as PhotoMimeType);
@@ -58,83 +65,85 @@ async function fileToBase64(file: Blob): Promise<string> {
 
 export default function ProfilePhotosScreen() {
   const colors = useColors();
-  const { showError } = useErrorModal();
   const { width: windowWidth } = useWindowDimensions();
   const queryClient = useQueryClient();
-  const { account, refreshAccount } = useAuth();
-  const [saving, setSaving] = useState<GeneratedAvatarId | null>(null);
+  const { account, confirmProfilePhoto } = useAuth();
+  const { markProfileUpdated } = useApp();
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const selectedPhoto =
-    account?.profile?.photoUrl
-      ? null
-      : account?.profile?.photoId ??
-        (account?.userId ? defaultAvatarForUser(account.userId) : null);
-  const gridWidth = Math.min(Math.max(0, windowWidth - 36), 720);
-  const columns = gridWidth >= 720 ? 4 : gridWidth >= 510 ? 3 : 2;
-  const tileWidth = Math.max(0, (gridWidth - 12 * (columns - 1)) / columns);
-  const portraitSize = Math.max(0, tileWidth - 4);
+  const webPreviewUri = useRef<string | null>(null);
+  const contentWidth = Math.min(Math.max(0, windowWidth - 36), 720);
 
-  const choosePhoto = async (photoId: GeneratedAvatarId) => {
-    const profile = account?.profile;
-    if (!profile) {
-      Alert.alert('Profile unavailable', 'Try again after your profile loads.');
-      return;
-    }
+  useEffect(
+    () => () => {
+      if (webPreviewUri.current) {
+        URL.revokeObjectURL(webPreviewUri.current);
+      }
+    },
+    [],
+  );
 
-    setSaving(photoId);
-    try {
-      await saveCurrentUserProfile({
-        displayName: profile.displayName,
-        birthDate: profile.birthDate,
-        city: profile.city,
-        countryCode: profile.countryCode,
-        bio: profile.bio,
-        interests: profile.interests,
-        intention: profile.intention,
-        photoId,
-      });
-      await refreshAccount();
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: getGetConnectionsQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetDiscoveryQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetIncomingLikesQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetNotificationsQueryKey() }),
-      ]);
-      router.back();
-    } catch {
-      showError(
-        'We couldn’t update your photo. Check your connection and try again.',
-        'Photo not updated',
-      );
-    } finally {
-      setSaving(null);
-    }
-  };
-
-  const uploadPhoto = async (file: Blob, mimeType: string) => {
+  const stagePhoto = (
+    file: Blob,
+    mimeType: string,
+    previewUri: string,
+    webPreview = false,
+  ) => {
     setPhotoError(null);
     if (!isPhotoMimeType(mimeType)) {
+      if (webPreview) URL.revokeObjectURL(previewUri);
       setPhotoError('Choose a JPEG, PNG, or WebP image.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > maxPhotoBytes) {
+      if (webPreview) URL.revokeObjectURL(previewUri);
       setPhotoError('The image must be 5 MB or smaller.');
       return;
     }
 
+    if (webPreviewUri.current) {
+      URL.revokeObjectURL(webPreviewUri.current);
+    }
+    webPreviewUri.current = webPreview ? previewUri : null;
+    setPendingPhoto({ file, mimeType, previewUri });
+  };
+
+  const discardPendingPhoto = () => {
+    if (webPreviewUri.current) {
+      URL.revokeObjectURL(webPreviewUri.current);
+      webPreviewUri.current = null;
+    }
+    setPendingPhoto(null);
+    setPhotoError(null);
+  };
+
+  const uploadPhoto = async () => {
+    if (!pendingPhoto || uploadingPhoto) return;
     setUploadingPhoto(true);
     try {
-      const base64 = await fileToBase64(file);
-      await uploadCurrentUserPhoto({ mimeType, base64 });
+      const base64 = await fileToBase64(pendingPhoto.file);
+      const uploaded = await uploadCurrentUserPhoto({
+        mimeType: pendingPhoto.mimeType,
+        base64,
+      });
 
-      await refreshAccount();
+      confirmProfilePhoto(uploaded.photoUrl);
+      queryClient.setQueryData<CurrentUserResponse>(
+        getGetCurrentUserQueryKey(),
+        (current) => applyConfirmedProfilePhoto(current ?? account, uploaded.photoUrl),
+      );
+      await markProfileUpdated();
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: getGetCurrentUserQueryKey(),
+        }),
         queryClient.invalidateQueries({ queryKey: getGetConnectionsQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetDiscoveryQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetIncomingLikesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetNotificationsQueryKey() }),
       ]);
+      discardPendingPhoto();
       Alert.alert(
         'Photo saved',
         'Your photo is saved to your account and visible to other people across devices.',
@@ -157,38 +166,17 @@ export default function ProfilePhotosScreen() {
       input.accept = 'image/jpeg,image/png,image/webp';
       input.onchange = () => {
         const file = input.files?.[0];
-        if (file) void uploadPhoto(file, file.type);
+        if (file) {
+          stagePhoto(file, file.type, URL.createObjectURL(file), true);
+        }
       };
       input.click();
       return;
     }
 
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert(
-        'Photo access needed',
-        'Enable photo library access in Settings to choose a profile picture.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Open Settings',
-            onPress: () => {
-              void Linking.openSettings().catch(() => {
-                Alert.alert(
-                  'Unable to open Settings',
-                  'Please enable photo library access in your Android Settings.',
-                );
-              });
-            },
-          },
-        ],
-      );
-      return;
-    }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       quality: 0.9,
     });
     if (result.canceled || !result.assets[0]) return;
@@ -214,20 +202,20 @@ export default function ProfilePhotosScreen() {
     }
 
     const file = new ExpoFile(asset.uri);
-    await uploadPhoto(file, mimeType);
+    stagePhoto(file, mimeType, asset.uri);
   };
 
   return (
     <Shell>
-      <Header title="Choose a picture" back />
+      <Header title="Profile photo" back />
       <Text style={[styles.notice, { color: colors.mutedForeground }]}>
-        These are fictional, AI-generated portraits. Your choice appears on your
-        public profile.
+        Your default avatar is selected automatically from your gender setting.
+        You can upload a photo after reviewing it here.
       </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Choose a photo from your device"
-        disabled={uploadingPhoto || saving !== null}
+        disabled={uploadingPhoto}
         onPress={() => void chooseFile()}
         style={[
           styles.uploadButton,
@@ -236,81 +224,103 @@ export default function ProfilePhotosScreen() {
         testID="profile-photo-upload"
       >
         <Feather
-          name={uploadingPhoto ? 'loader' : 'image'}
+          name="image"
           size={18}
           color={colors.primary}
         />
         <Text style={[styles.uploadLabel, { color: colors.foreground }]}>
-          {uploadingPhoto ? 'Uploading…' : 'Choose a photo'}
+          {pendingPhoto ? 'Choose a different photo' : 'Choose a photo'}
         </Text>
       </Pressable>
-      {account?.profile?.photoUrl ? (
-        <View style={styles.currentPhoto}>
+      {pendingPhoto ? (
+        <View style={[styles.reviewCard, { width: contentWidth, backgroundColor: colors.card, borderColor: colors.border }]}>
           <Image
-            source={imageFor(account.profile.photoUrl)}
+            source={{ uri: pendingPhoto.previewUri }}
+            resizeMode="cover"
+            style={styles.reviewImage}
+          />
+          <View style={styles.reviewCopy}>
+            <Text style={[styles.reviewTitle, { color: colors.foreground }]}>
+              Review before uploading
+            </Text>
+            <Text style={[styles.notice, { color: colors.mutedForeground }]}>
+              This photo will be shared on your profile. Change it if it is not the one you want.
+            </Text>
+          </View>
+          <View style={styles.reviewActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Choose a different photo"
+              disabled={uploadingPhoto}
+              onPress={() => void chooseFile()}
+              style={[styles.actionButton, styles.secondaryAction, { borderColor: colors.border }]}
+              testID="profile-photo-change"
+            >
+              <Feather name="refresh-cw" size={16} color={colors.foreground} />
+              <Text style={[styles.actionLabel, { color: colors.foreground }]}>Change</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={uploadingPhoto ? 'Uploading photo' : 'Upload this photo'}
+              accessibilityState={{ disabled: uploadingPhoto }}
+              disabled={uploadingPhoto}
+              onPress={() => void uploadPhoto()}
+              style={[styles.actionButton, { backgroundColor: colors.primary, opacity: uploadingPhoto ? 0.65 : 1 }]}
+              testID="profile-photo-submit"
+            >
+              <Feather name={uploadingPhoto ? 'loader' : 'upload'} size={16} color={colors.primaryForeground} />
+              <Text style={[styles.actionLabel, { color: colors.primaryForeground }]}>
+                {uploadingPhoto ? 'Uploading…' : 'Upload photo'}
+              </Text>
+            </Pressable>
+          </View>
+          {photoError ? (
+            <Text accessibilityRole="alert" style={[styles.error, { color: colors.primary }]}>
+              {photoError}
+            </Text>
+          ) : null}
+          {!uploadingPhoto ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={discardPendingPhoto}
+              style={styles.discardButton}
+              testID="profile-photo-cancel"
+            >
+              <Text style={[styles.discardLabel, { color: colors.mutedForeground }]}>Cancel review</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <View style={[styles.currentPhoto, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Image
+            source={
+              account?.profile?.photoUrl
+                ? imageFor(account.profile.photoUrl)
+                : profileImages[defaultAvatarForGender(account?.profile?.gender)]
+            }
             resizeMode="cover"
             style={styles.currentPhotoImage}
           />
           <View style={styles.currentPhotoCopy}>
             <Text style={[styles.uploadLabel, { color: colors.foreground }]}>
-              Your uploaded photo
+              {account?.profile?.photoUrl ? 'Your current photo' : 'Your automatic avatar'}
             </Text>
             <Text style={[styles.notice, { color: colors.mutedForeground }]}>
-              It is saved to your account and visible to other people across devices.
+              {account?.profile?.photoUrl
+                ? 'This photo is saved to your account and visible across devices.'
+                : 'This avatar follows your gender setting. If gender is unset, the female default is used.'}
             </Text>
           </View>
         </View>
-      ) : null}
+      )}
       <Text style={[styles.storageNote, { color: colors.mutedForeground }]}>
-        Uploaded photos are saved with your profile and sync across devices.
+        Uploaded photos are saved to your profile and sync across devices. They are not submitted until you confirm.
       </Text>
-      {photoError ? (
+      {!pendingPhoto && photoError ? (
         <Text accessibilityRole="alert" style={[styles.error, { color: colors.primary }]}>
           {photoError}
         </Text>
       ) : null}
-      <View style={[styles.grid, { width: gridWidth }]}>
-        {generatedAvatarIds.map((photoId, index) => {
-          const isSelected = photoId === selectedPhoto;
-          const isSaving = photoId === saving;
-          return (
-            <Pressable
-              key={photoId}
-              accessibilityRole="button"
-              accessibilityLabel={`Choose AI portrait ${index + 1}`}
-              accessibilityState={{ selected: isSelected, disabled: saving !== null }}
-              disabled={saving !== null}
-              onPress={() => void choosePhoto(photoId)}
-              style={[
-                styles.option,
-                {
-                  width: tileWidth,
-                  backgroundColor: colors.card,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                  opacity: saving && !isSaving ? 0.55 : 1,
-                },
-              ]}
-              testID={`profile-photo-${photoId}`}
-            >
-              <Image
-                source={profileImages[photoId]}
-                resizeMode="cover"
-                style={[styles.portrait, { width: portraitSize, height: portraitSize }]}
-              />
-              <View style={styles.optionFooter}>
-                <Text style={[styles.optionLabel, { color: colors.foreground }]}>
-                  Portrait {index + 1}
-                </Text>
-                {isSaving ? (
-                  <Feather name="loader" size={16} color={colors.primary} />
-                ) : isSelected ? (
-                  <Feather name="check-circle" size={17} color={colors.primary} />
-                ) : null}
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
     </Shell>
   );
 }
@@ -319,14 +329,19 @@ const styles = StyleSheet.create({
   notice: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, marginBottom: 18 },
   uploadButton: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
   uploadLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
-  currentPhoto: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  currentPhotoImage: { width: 68, height: 68, borderRadius: 16 },
+  currentPhoto: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12, padding: 12, borderWidth: 1, borderRadius: 18 },
+  currentPhotoImage: { width: 76, height: 76, borderRadius: 18 },
   currentPhotoCopy: { flex: 1 },
   storageNote: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17, marginBottom: 12 },
   error: { fontFamily: 'Inter_500Medium', fontSize: 13, lineHeight: 18, marginBottom: 12 },
-  grid: { alignSelf: 'center', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 12 },
-  option: { borderWidth: 2, borderRadius: 18, overflow: 'hidden', marginBottom: 4 },
-  portrait: { alignSelf: 'center', flexShrink: 0 },
-  optionFooter: { minHeight: 42, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  optionLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  reviewCard: { alignSelf: 'center', borderWidth: 1, borderRadius: 20, padding: 12, marginBottom: 12 },
+  reviewImage: { width: '100%', aspectRatio: 0.82, borderRadius: 14 },
+  reviewCopy: { paddingTop: 14 },
+  reviewTitle: { fontFamily: 'Inter_700Bold', fontSize: 18, marginBottom: 6 },
+  reviewActions: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  actionButton: { flex: 1, minHeight: 48, borderRadius: 14, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondaryAction: { borderWidth: 1 },
+  actionLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 13 },
+  discardButton: { alignSelf: 'center', padding: 12, marginTop: 4 },
+  discardLabel: { fontFamily: 'Inter_500Medium', fontSize: 13 },
 });

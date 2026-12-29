@@ -132,7 +132,7 @@ function getExpoPublicReplId() {
 async function startMetro(expoPublicDomain, expoPublicReplId) {
   const apiBaseUrl =
     process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
-    'https://chikondi265.zapto.org';
+    'https://chikondi265-chikondi265-dfwtab-894778-102-202-46-218.sslip.io';
 
   const isRunning = await checkMetroHealth();
   if (isRunning) {

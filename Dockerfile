@@ -14,6 +14,9 @@ RUN pnpm --filter @workspace/api-server deploy --prod --legacy /prod
 
 FROM node:22-bookworm-slim AS runtime
 
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV NODE_ENV=production
 ENV PORT=8080
 WORKDIR /app

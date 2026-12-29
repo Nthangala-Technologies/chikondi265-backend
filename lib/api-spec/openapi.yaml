@@ -122,7 +122,7 @@ paths:
     post:
       operationId: googleSignIn
       tags: [auth]
-      summary: Verify a Google ID token and sign in or request profile details
+      summary: Sign in with a verified Google token or one-time Android auth code
       requestBody:
         required: true
         content:
@@ -241,6 +241,57 @@ paths:
                 $ref: "#/components/schemas/ApiErrorEnvelope"
         "403":
           description: Account is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+  /v1/me/push-token:
+    put:
+      operationId: registerCurrentUserPushToken
+      tags: [notifications]
+      summary: Register the authenticated user's device for push reminders
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterPushTokenInput"
+      responses:
+        "200":
+          description: Push token registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterPushTokenResponse"
+        "400":
+          description: Invalid push token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorEnvelope"
+    delete:
+      operationId: removeCurrentUserPushToken
+      tags: [notifications]
+      summary: Remove the authenticated user's device push token
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemovePushTokenInput"
+      responses:
+        "200":
+          description: Push token removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemovePushTokenResponse"
+        "401":
+          description: Missing or invalid authentication
           content:
             application/json:
               schema:
@@ -1559,24 +1610,43 @@ components:
           maxLength: 320
         password:
           type: string
-          minLength: 12
+          minLength: 8
           maxLength: 128
       required: [identifier, password]
     GoogleSignInInput:
-      type: object
-      additionalProperties: false
-      properties:
-        idToken:
-          type: string
-          minLength: 20
-          maxLength: 8192
-        nonce:
-          type: string
-          minLength: 16
-          maxLength: 256
-        profile:
-          $ref: "#/components/schemas/RegisterProfileInput"
-      required: [idToken, nonce]
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            idToken:
+              type: string
+              minLength: 20
+              maxLength: 8192
+            nonce:
+              type: string
+              minLength: 16
+              maxLength: 256
+            profile:
+              $ref: "#/components/schemas/RegisterProfileInput"
+          required: [idToken, nonce]
+        - type: object
+          additionalProperties: false
+          properties:
+            serverAuthCode:
+              type: string
+              minLength: 20
+              maxLength: 8192
+          required: [serverAuthCode]
+        - type: object
+          additionalProperties: false
+          properties:
+            registrationToken:
+              type: string
+              minLength: 32
+              maxLength: 128
+            profile:
+              $ref: "#/components/schemas/RegisterProfileInput"
+          required: [registrationToken, profile]
     GoogleSignInProfileRequiredResponse:
       type: object
       additionalProperties: false
@@ -1593,6 +1663,10 @@ components:
         lastName:
           type: string
           maxLength: 50
+        registrationToken:
+          type: string
+          minLength: 32
+          maxLength: 128
       required: [needsProfile, email, firstName, lastName]
     RegisterProfileInput:
       type: object
@@ -1901,7 +1975,7 @@ components:
           maxLength: 128
         newPassword:
           type: string
-          minLength: 12
+          minLength: 8
           maxLength: 128
       required: [newPassword]
     ChangePasswordResponse:
@@ -2612,6 +2686,44 @@ components:
           enum: [true]
       required:
         - received
+    RegisterPushTokenInput:
+      type: object
+      additionalProperties: false
+      properties:
+        expoPushToken:
+          type: string
+          minLength: 20
+          maxLength: 255
+          pattern: '^(Expo|Exponent)PushToken\[[^\]]+\]$'
+        platform:
+          type: string
+          enum: [ios, android]
+      required: [expoPushToken, platform]
+    RegisterPushTokenResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        registered:
+          type: boolean
+          enum: [true]
+      required: [registered]
+    RemovePushTokenInput:
+      type: object
+      additionalProperties: false
+      properties:
+        expoPushToken:
+          type: string
+          minLength: 20
+          maxLength: 255
+          pattern: '^(Expo|Exponent)PushToken\[[^\]]+\]$'
+      required: [expoPushToken]
+    RemovePushTokenResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        removed:
+          type: boolean
+      required: [removed]
     ApiErrorEnvelope:
       type: object
       additionalProperties: false

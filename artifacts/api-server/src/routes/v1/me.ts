@@ -4,6 +4,8 @@ import {
   MarkCurrentUserUnreadCategorySeenBody,
   MarkCurrentUserUnreadCategorySeenResponse,
   GetCurrentUserUnreadCountsResponse,
+  RegisterCurrentUserPushTokenBody,
+  RemoveCurrentUserPushTokenBody,
   SaveCurrentUserProfileBody,
   UploadCurrentUserPhotoBody,
 } from "@workspace/api-zod";
@@ -25,10 +27,65 @@ import {
   getUserUnreadCounts,
   markUserActivitySeen,
 } from "../../modules/unread/service";
+import {
+  registerPushToken,
+  unregisterPushToken,
+} from "../../modules/push-notifications/service";
 
 const router = Router();
 
 router.use(requireUser);
+
+router.put("/me/push-token", async (req, res, next) => {
+  const parsed = RegisterCurrentUserPushTokenBody.safeParse(req.body);
+  if (!parsed.success) {
+    next(
+      new ApiError(
+        400,
+        "BAD_REQUEST",
+        "Push notification details are invalid.",
+        collectFieldErrors(parsed.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    await registerPushToken(
+      res.locals.userId as string,
+      parsed.data.expoPushToken,
+      parsed.data.platform,
+    );
+    res.json({ registered: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/me/push-token", async (req, res, next) => {
+  const parsed = RemoveCurrentUserPushTokenBody.safeParse(req.body);
+  if (!parsed.success) {
+    next(
+      new ApiError(
+        400,
+        "BAD_REQUEST",
+        "Push notification details are invalid.",
+        collectFieldErrors(parsed.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    await unregisterPushToken(
+      res.locals.userId as string,
+      parsed.data.expoPushToken,
+    );
+    res.json({ removed: true });
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.post(
   "/me/photo",

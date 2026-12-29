@@ -13,4 +13,9 @@ export interface GoogleSignInProfileRequiredResponse {
   firstName: string;
   /** @maxLength 50 */
   lastName: string;
+  /**
+     * @minLength 32
+     * @maxLength 128
+     */
+  registrationToken?: string;
 }

@@ -93,6 +93,12 @@ test("Google ID token verification checks signature, issuer, audience, expiry, a
     }),
     /Google must return a verified email/,
   );
+  const exchangedIdentity = await verifyGoogleIdToken(
+    await signedToken({ nonce: "provider-code-exchange" }),
+    null,
+    { audiences: [clientId], keySet: publicKey },
+  );
+  assert.equal(exchangedIdentity.email, "google-user@example.test");
 
   const expiredToken = await new SignJWT({
     email: "google-user@example.test",
@@ -180,5 +186,34 @@ test("Google auth route returns a clear unavailable response while server config
     server.close();
     if (previous === undefined) delete process.env.GOOGLE_OAUTH_CLIENT_IDS;
     else process.env.GOOGLE_OAUTH_CLIENT_IDS = previous;
+  }
+});
+
+test("Android server-code sign-in must use the single-use registration ticket", async () => {
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/v1/auth/google`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serverAuthCode: "x".repeat(40),
+          profile: {
+            firstName: "Google",
+            lastName: "Tester",
+            birthDate: "1994-03-12",
+            city: "Lilongwe",
+            intention: "long-term",
+          },
+        }),
+      },
+    );
+    assert.equal(response.status, 400);
+  } finally {
+    server.close();
   }
 });

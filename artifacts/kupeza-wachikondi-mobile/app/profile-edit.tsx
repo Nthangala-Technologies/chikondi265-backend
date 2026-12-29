@@ -1,8 +1,13 @@
-import { getGetCurrentUserQueryKey, useSaveCurrentUserProfile } from '@workspace/api-client-react';
+import {
+  getGetCurrentUserQueryKey,
+  getGetDiscoveryQueryKey,
+  useSaveCurrentUserProfile,
+} from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import {
   Alert,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +23,7 @@ import {
   normalizeDistrict,
 } from '@/components/AnimatedDistrictPickerField';
 import { useAuth } from '@/components/AuthProvider';
+import { useApp } from '@/components/AppProvider';
 import { friendlyApiError, useErrorModal } from '@/components/ErrorModal';
 import { useColors } from '@/hooks/useColors';
 import { isIntention, type Intention } from '@/utils/intentions';
@@ -85,6 +91,7 @@ function firstFieldError(errors: Record<string, string[]>, field: string) {
 export default function ProfileEditScreen() {
   const colors = useColors();
   const auth = useAuth();
+  const { markProfileUpdated } = useApp();
   const { showError } = useErrorModal();
   const queryClient = useQueryClient();
   const profile = auth.account?.profile;
@@ -105,6 +112,9 @@ export default function ProfileEditScreen() {
       ? currentIntention
       : 'long-term',
   );
+  const [gender, setGender] = useState<'male' | 'female' | 'unspecified' | null>(
+    profile?.gender ?? null,
+  );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
   async function save() {
@@ -115,6 +125,7 @@ export default function ProfileEditScreen() {
           ...(username.trim() ? { username: username.trim().toLowerCase() } : {}),
           displayName,
           birthDate,
+          gender,
           city,
           countryCode: profile?.countryCode ?? 'MW',
           bio,
@@ -125,8 +136,10 @@ export default function ProfileEditScreen() {
           intention,
         },
       });
+      await markProfileUpdated();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetDiscoveryQueryKey() }),
         auth.refreshAccount(),
       ]);
       Alert.alert('Profile saved', 'Your profile changes are now live.', [
@@ -197,6 +210,50 @@ export default function ProfileEditScreen() {
           error={firstFieldError(fieldErrors, 'birthDate')}
         />
       </View>
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.mutedForeground }]}>
+          Gender
+        </Text>
+        <View style={styles.choiceRow}>
+          {([
+            ['female', 'Female'],
+            ['male', 'Male'],
+            ['unspecified', 'Unspecified'],
+          ] as const).map(([value, label]) => {
+            const selected = gender === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                onPress={() => setGender(value)}
+                style={[
+                  styles.genderChoice,
+                  {
+                    backgroundColor: selected ? colors.primary : colors.card,
+                    borderColor: selected ? colors.primary : colors.border,
+                  },
+                ]}
+                testID={`profile-gender-${value}`}
+              >
+                <Text
+                  style={[
+                    styles.genderChoiceText,
+                    { color: selected ? colors.primaryForeground : colors.foreground },
+                  ]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {gender !== 'female' && gender !== 'male' ? (
+          <Text style={[styles.label, { color: colors.mutedForeground }]}>
+            Your profile stays hidden from Discover and search until you choose Female or Male.
+          </Text>
+        ) : null}
+      </View>
       <AnimatedDistrictPickerField
         label="District"
         testID="profile-city"
@@ -246,6 +303,9 @@ export default function ProfileEditScreen() {
 const styles = StyleSheet.create({
   intro: { fontSize: 14, lineHeight: 20, marginBottom: 8 },
   field: { marginTop: 12 },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  genderChoice: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
+  genderChoiceText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   label: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,

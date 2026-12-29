@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useGetCurrentUserPaymentHistory } from '@workspace/api-client-react';
 import React from 'react';
 import {

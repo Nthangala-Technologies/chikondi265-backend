@@ -13,7 +13,7 @@ export interface ChangePasswordInput {
      */
   currentPassword?: string;
   /**
-     * @minLength 12
+     * @minLength 8
      * @maxLength 128
      */
   newPassword: string;

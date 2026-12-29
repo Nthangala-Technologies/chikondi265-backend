@@ -1,9 +1,9 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useGetNotifications } from '@workspace/api-client-react';
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Header, Shell } from '@/components/ui';
+import { Button, Header, Shell, SkeletonRowList } from '@/components/ui';
 import { useColors } from '@/hooks/useColors';
 
 const icons = {
@@ -34,23 +34,31 @@ export default function NotificationsScreen() {
   const items = notificationsQuery.data?.items ?? [];
 
   return (
-    <Shell>
+    <Shell
+      refreshControl={
+        <RefreshControl
+          refreshing={notificationsQuery.isRefetching}
+          onRefresh={() => void notificationsQuery.refetch()}
+          tintColor={colors.primary}
+        />
+      }
+    >
       <Header title="Notifications" back />
       {notificationsQuery.isPending ? (
-        <View style={styles.state}><ActivityIndicator color={colors.primary} /></View>
+        <SkeletonRowList count={4} />
       ) : notificationsQuery.isError ? (
         <View style={styles.state}>
-          <Text style={[styles.copy, { color: colors.mutedForeground }]}>
+          <Text style={[styles.copy, { color: colors.mutedForeground, textAlign: 'center' }]}>
             We couldn’t load your notifications. Check your connection and try again.
           </Text>
-          <Pressable onPress={() => void notificationsQuery.refetch()} accessibilityRole="button">
-            <Text style={[styles.retry, { color: colors.primary }]}>Try again</Text>
-          </Pressable>
+          <Button onPress={() => void notificationsQuery.refetch()} secondary icon="repeat">
+            Try again
+          </Button>
         </View>
       ) : items.length === 0 ? (
         <View style={styles.state}>
           <Feather name="bell" size={24} color={colors.mutedForeground} />
-          <Text style={[styles.copy, { color: colors.mutedForeground }]}>
+          <Text style={[styles.copy, { color: colors.mutedForeground, textAlign: 'center' }]}>
             New likes, matches, and unread messages will appear here.
           </Text>
         </View>
@@ -58,17 +66,22 @@ export default function NotificationsScreen() {
         <Pressable
           key={item.id}
           accessibilityRole="button"
+          accessibilityHint="Opens the related likes, match, or conversation screen"
           onPress={() => {
             if (item.kind === 'like') router.push('/(tabs)/likes');
             else if (item.kind === 'match') router.push('/(tabs)/matches');
             else if (item.connectionId) router.push({ pathname: '/chat/[matchId]', params: { matchId: item.connectionId } });
+            else router.push('/(tabs)/messages');
           }}
-          style={styles.row}
+          style={({ pressed }) => [
+            styles.row,
+            { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.78 : 1 },
+          ]}
           testID={`notification-${item.kind}-${item.id}`}
           android_ripple={{ color: colors.ripple }}
         >
           <View style={[styles.icon, { backgroundColor: colors.surfaceVariant }]}>
-            <Feather name={icons[item.kind]} size={24} color={colors.secondaryForeground} />
+            <Feather name={icons[item.kind]} size={22} color={colors.secondaryForeground} />
           </View>
           <View style={{ flex: 1 }}>
             <View style={styles.titleRow}>
@@ -77,7 +90,6 @@ export default function NotificationsScreen() {
             </View>
             <Text style={[styles.copy, { color: colors.onSurfaceVariant }]} numberOfLines={1}>{item.body}</Text>
           </View>
-          <View style={[styles.divider, { backgroundColor: colors.divider }]} />
         </Pressable>
       ))}
     </Shell>
@@ -85,13 +97,11 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12, position: 'relative' },
-  icon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  row: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 10, borderWidth: 1, borderRadius: 20 },
+  icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 16 },
   copy: { fontSize: 14, lineHeight: 18, marginTop: 4 },
   time: { fontSize: 12 },
-  divider: { position: 'absolute', left: 72, right: 0, bottom: 0, height: 1 },
   state: { minHeight: 220, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24 },
-  retry: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
 });

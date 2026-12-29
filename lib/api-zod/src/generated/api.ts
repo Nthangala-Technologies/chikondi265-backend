@@ -110,7 +110,7 @@ export const RegisterAccountResponse = zod.object({
  */
 export const loginAccountBodyIdentifierMax = 320;
 
-export const loginAccountBodyPasswordMin = 12;
+export const loginAccountBodyPasswordMin = 8;
 export const loginAccountBodyPasswordMax = 128;
 
 
@@ -149,52 +149,93 @@ export const LoginAccountResponse = zod.object({
 
 
 /**
- * @summary Verify a Google ID token and sign in or request profile details
+ * @summary Sign in with a verified Google token or one-time Android auth code
  */
-export const googleSignInBodyIdTokenMin = 20;
-export const googleSignInBodyIdTokenMax = 8192;
+export const googleSignInBodyOneIdTokenMin = 20;
+export const googleSignInBodyOneIdTokenMax = 8192;
 
-export const googleSignInBodyNonceMin = 16;
-export const googleSignInBodyNonceMax = 256;
+export const googleSignInBodyOneNonceMin = 16;
+export const googleSignInBodyOneNonceMax = 256;
 
-export const googleSignInBodyProfileFirstNameMax = 50;
-
-
-export const googleSignInBodyProfileFirstNameRegExp = new RegExp('^[^0-9]+$');
-export const googleSignInBodyProfileLastNameMax = 50;
+export const googleSignInBodyOneProfileFirstNameMax = 50;
 
 
-export const googleSignInBodyProfileLastNameRegExp = new RegExp('^[^0-9]+$');
-export const googleSignInBodyProfileCityMax = 80;
-
-export const googleSignInBodyProfileCountryCodeMin = 2;
-export const googleSignInBodyProfileCountryCodeMax = 2;
-
-export const googleSignInBodyProfileBioMax = 500;
-
-export const googleSignInBodyProfileInterestsItemMax = 40;
+export const googleSignInBodyOneProfileFirstNameRegExp = new RegExp('^[^0-9]+$');
+export const googleSignInBodyOneProfileLastNameMax = 50;
 
 
+export const googleSignInBodyOneProfileLastNameRegExp = new RegExp('^[^0-9]+$');
+export const googleSignInBodyOneProfileCityMax = 80;
 
-export const GoogleSignInBody = zod.object({
-  "idToken": zod.string().min(googleSignInBodyIdTokenMin).max(googleSignInBodyIdTokenMax),
-  "nonce": zod.string().min(googleSignInBodyNonceMin).max(googleSignInBodyNonceMax),
+export const googleSignInBodyOneProfileCountryCodeMin = 2;
+export const googleSignInBodyOneProfileCountryCodeMax = 2;
+
+export const googleSignInBodyOneProfileBioMax = 500;
+
+export const googleSignInBodyOneProfileInterestsItemMax = 40;
+
+export const googleSignInBodyTwoServerAuthCodeMin = 20;
+export const googleSignInBodyTwoServerAuthCodeMax = 8192;
+
+export const googleSignInBodyThreeRegistrationTokenMin = 32;
+export const googleSignInBodyThreeRegistrationTokenMax = 128;
+
+export const googleSignInBodyThreeProfileFirstNameMax = 50;
+
+
+export const googleSignInBodyThreeProfileFirstNameRegExp = new RegExp('^[^0-9]+$');
+export const googleSignInBodyThreeProfileLastNameMax = 50;
+
+
+export const googleSignInBodyThreeProfileLastNameRegExp = new RegExp('^[^0-9]+$');
+export const googleSignInBodyThreeProfileCityMax = 80;
+
+export const googleSignInBodyThreeProfileCountryCodeMin = 2;
+export const googleSignInBodyThreeProfileCountryCodeMax = 2;
+
+export const googleSignInBodyThreeProfileBioMax = 500;
+
+export const googleSignInBodyThreeProfileInterestsItemMax = 40;
+
+
+
+export const GoogleSignInBody = zod.union([zod.object({
+  "idToken": zod.string().min(googleSignInBodyOneIdTokenMin).max(googleSignInBodyOneIdTokenMax),
+  "nonce": zod.string().min(googleSignInBodyOneNonceMin).max(googleSignInBodyOneNonceMax),
   "profile": zod.object({
-  "firstName": zod.string().min(1).max(googleSignInBodyProfileFirstNameMax).regex(googleSignInBodyProfileFirstNameRegExp),
-  "lastName": zod.string().min(1).max(googleSignInBodyProfileLastNameMax).regex(googleSignInBodyProfileLastNameRegExp),
+  "firstName": zod.string().min(1).max(googleSignInBodyOneProfileFirstNameMax).regex(googleSignInBodyOneProfileFirstNameRegExp),
+  "lastName": zod.string().min(1).max(googleSignInBodyOneProfileLastNameMax).regex(googleSignInBodyOneProfileLastNameRegExp),
   "birthDate": zod.string().date(),
   "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullish(),
-  "city": zod.string().min(1).max(googleSignInBodyProfileCityMax),
-  "countryCode": zod.string().min(googleSignInBodyProfileCountryCodeMin).max(googleSignInBodyProfileCountryCodeMax).optional(),
-  "bio": zod.string().max(googleSignInBodyProfileBioMax).optional(),
-  "interests": zod.array(zod.string().max(googleSignInBodyProfileInterestsItemMax)).optional(),
+  "city": zod.string().min(1).max(googleSignInBodyOneProfileCityMax),
+  "countryCode": zod.string().min(googleSignInBodyOneProfileCountryCodeMin).max(googleSignInBodyOneProfileCountryCodeMax).optional(),
+  "bio": zod.string().max(googleSignInBodyOneProfileBioMax).optional(),
+  "interests": zod.array(zod.string().max(googleSignInBodyOneProfileInterestsItemMax)).optional(),
   "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure'])
 }).optional()
+}),zod.object({
+  "serverAuthCode": zod.string().min(googleSignInBodyTwoServerAuthCodeMin).max(googleSignInBodyTwoServerAuthCodeMax)
+}),zod.object({
+  "registrationToken": zod.string().min(googleSignInBodyThreeRegistrationTokenMin).max(googleSignInBodyThreeRegistrationTokenMax),
+  "profile": zod.object({
+  "firstName": zod.string().min(1).max(googleSignInBodyThreeProfileFirstNameMax).regex(googleSignInBodyThreeProfileFirstNameRegExp),
+  "lastName": zod.string().min(1).max(googleSignInBodyThreeProfileLastNameMax).regex(googleSignInBodyThreeProfileLastNameRegExp),
+  "birthDate": zod.string().date(),
+  "gender": zod.union([zod.literal('male'),zod.literal('female'),zod.literal('unspecified'),zod.literal(null)]).nullish(),
+  "city": zod.string().min(1).max(googleSignInBodyThreeProfileCityMax),
+  "countryCode": zod.string().min(googleSignInBodyThreeProfileCountryCodeMin).max(googleSignInBodyThreeProfileCountryCodeMax).optional(),
+  "bio": zod.string().max(googleSignInBodyThreeProfileBioMax).optional(),
+  "interests": zod.array(zod.string().max(googleSignInBodyThreeProfileInterestsItemMax)).optional(),
+  "intention": zod.enum(['long-term', 'short-term', 'casual', 'friendship', 'marriage', 'unsure'])
 })
+})])
 
 export const googleSignInResponseTwoFirstNameMax = 50;
 
 export const googleSignInResponseTwoLastNameMax = 50;
+
+export const googleSignInResponseTwoRegistrationTokenMin = 32;
+export const googleSignInResponseTwoRegistrationTokenMax = 128;
 
 
 
@@ -227,7 +268,8 @@ export const GoogleSignInResponse = zod.union([zod.object({
   "needsProfile": zod.literal(true),
   "email": zod.string().email(),
   "firstName": zod.string().max(googleSignInResponseTwoFirstNameMax),
-  "lastName": zod.string().max(googleSignInResponseTwoLastNameMax)
+  "lastName": zod.string().max(googleSignInResponseTwoLastNameMax),
+  "registrationToken": zod.string().min(googleSignInResponseTwoRegistrationTokenMin).max(googleSignInResponseTwoRegistrationTokenMax).optional()
 })])
 
 
@@ -277,6 +319,45 @@ export const GetCurrentUserResponse = zod.object({
  */
 export const DeleteCurrentAccountResponse = zod.object({
   "deleted": zod.literal(true)
+})
+
+
+/**
+ * @summary Register the authenticated user's device for push reminders
+ */
+export const registerCurrentUserPushTokenBodyExpoPushTokenMin = 20;
+export const registerCurrentUserPushTokenBodyExpoPushTokenMax = 255;
+
+
+export const registerCurrentUserPushTokenBodyExpoPushTokenRegExp = new RegExp('^(Expo|Exponent)PushToken\\[[^\\]]+\\]$');
+
+
+export const RegisterCurrentUserPushTokenBody = zod.object({
+  "expoPushToken": zod.string().min(registerCurrentUserPushTokenBodyExpoPushTokenMin).max(registerCurrentUserPushTokenBodyExpoPushTokenMax).regex(registerCurrentUserPushTokenBodyExpoPushTokenRegExp),
+  "platform": zod.enum(['ios', 'android'])
+})
+
+export const RegisterCurrentUserPushTokenResponse = zod.object({
+  "registered": zod.literal(true)
+})
+
+
+/**
+ * @summary Remove the authenticated user's device push token
+ */
+export const removeCurrentUserPushTokenBodyExpoPushTokenMin = 20;
+export const removeCurrentUserPushTokenBodyExpoPushTokenMax = 255;
+
+
+export const removeCurrentUserPushTokenBodyExpoPushTokenRegExp = new RegExp('^(Expo|Exponent)PushToken\\[[^\\]]+\\]$');
+
+
+export const RemoveCurrentUserPushTokenBody = zod.object({
+  "expoPushToken": zod.string().min(removeCurrentUserPushTokenBodyExpoPushTokenMin).max(removeCurrentUserPushTokenBodyExpoPushTokenMax).regex(removeCurrentUserPushTokenBodyExpoPushTokenRegExp)
+})
+
+export const RemoveCurrentUserPushTokenResponse = zod.object({
+  "removed": zod.boolean()
 })
 
 
@@ -459,7 +540,7 @@ export const ActivateCurrentAccountResponse = zod.object({
  */
 export const changeCurrentPasswordBodyCurrentPasswordMax = 128;
 
-export const changeCurrentPasswordBodyNewPasswordMin = 12;
+export const changeCurrentPasswordBodyNewPasswordMin = 8;
 export const changeCurrentPasswordBodyNewPasswordMax = 128;
 
 
